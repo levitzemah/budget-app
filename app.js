@@ -1,0 +1,330 @@
+{
+'use strict';
+const CFG = window.APP_CONFIG;
+const MONTHS = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
+const SCOPES = ['Files.ReadWrite'];
+const GRAPH = 'https://graph.microsoft.com/v1.0';
+const CASH = 'עו״ש';       // תשלום שיורד מיד מהעו״ש (ביט, מזומן, העברה)
+const CREDIT = 'אשראי';    // יורד ב-10 לחודש הבא
+const BANK_SHEET = 'הגדרות', BANK_RANGE = 'G3:H4';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nis = n => Math.round(n).toLocaleString('he-IL') + ' ₪';
+const num = v => typeof v === 'number' ? v : (parseFloat(String(v).replace(/[^\d.-]/g, '')) || 0);
+const empty = v => v === '' || v === null || v === undefined;
+
+// ---------- dates: Excel serial <-> local date ----------
+const EPOCH = Date.UTC(1899, 11, 30);
+const toSerial = (y, m, d) => (Date.UTC(y, m - 1, d) - EPOCH) / 86400000;
+const todayParts = () => { const t = new Date(); return [t.getFullYear(), t.getMonth() + 1, t.getDate()]; };
+const todaySerial = () => toSerial(...todayParts());
+const serialParts = s => { const d = new Date(EPOCH + Math.round(num(s)) * 86400000); return [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()]; };
+const isoOf = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+const fmtDay = s => { if (empty(s) || !num(s)) return ''; const [, m, d] = serialParts(s); return `${d}.${m}`; };
+// אשראי נרשם בתאריך החיוב: 10 לחודש שאחרי חודש הטבלה
+const creditDate = mi => mi === 11 ? toSerial(CFG.year + 1, 1, 10) : toSerial(CFG.year, mi + 2, 10);
+
+// ---------- state ----------
+const st = {
+  tab: 'add', type: 'הוצאה', cat: '', pay: CREDIT, open: false,
+  m: 0, cur: (() => { const [y, m] = todayParts(); return y === CFG.year ? m - 1 : y > CFG.year ? 11 : 0; })(),
+  fileId: null, data: {}, cats: [], goals: [], bank: null, loading: false
+};
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+st.m = st.cur;
+let queue = store.get('queue', []);
+
+// ---------- auth ----------
+const msalApp = new msal.PublicClientApplication({
+  auth: { clientId: CFG.clientId, authority: 'https://login.microsoftonline.com/consumers', redirectUri: location.origin + location.pathname },
+  cache: { cacheLocation: 'localStorage' }
+});
+async function token() {
+  const acc = msalApp.getAllAccounts()[0];
+  if (!acc) { showLogin(); throw new Error('login'); }
+  try { return (await msalApp.acquireTokenSilent({ scopes: SCOPES, account: acc })).accessToken; }
+  catch (e) {
+    if (!navigator.onLine) throw new TypeError('offline');
+    await msalApp.acquireTokenRedirect({ scopes: SCOPES, account: acc });
+    throw new Error('redirect');
+  }
+}
+function showLogin(err) { $('login').hidden = false; $('loginErr').textContent = err || ''; }
+
+// ---------- graph ----------
+async function g(path, opt = {}) {
+  const t = await token();
+  const r = await fetch(GRAPH + path, { ...opt, headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' } });
+  if (!r.ok) { const e = new Error('Graph ' + r.status); e.status = r.status; e.body = await r.text(); throw e; }
+  return r.status === 204 ? null : r.json();
+}
+const wb = () => `/me/drive/items/${st.fileId}/workbook`;
+const enc = encodeURIComponent;
+const tblRange = name => g(`${wb()}/tables/${enc(name)}/range?$select=values`).then(r => r.values);
+const shRange = (sheet, addr) => g(`${wb()}/worksheets/${enc(sheet)}/range(address='${addr}')?$select=values`).then(r => r.values);
+const patchShRange = (sheet, addr, values) => g(`${wb()}/worksheets/${enc(sheet)}/range(address='${addr}')`, { method: 'PATCH', body: JSON.stringify({ values }) });
+const patchRow = (name, i, values) => g(`${wb()}/tables/${enc(name)}/rows/itemAt(index=${i})`, { method: 'PATCH', body: JSON.stringify({ values: [values] }) });
+const addRow = (name, values) => g(`${wb()}/tables/${enc(name)}/rows/add`, { method: 'POST', body: JSON.stringify({ values: [values] }) });
+
+async function fileId() {
+  if (st.fileId) return st.fileId;
+  const path = CFG.filePath.split('/').map(enc).join('/');
+  st.fileId = (await g(`/me/drive/root:/${path}?$select=id`)).id;
+  return st.fileId;
+}
+
+// table -> {cols, rows:[{i, cells}]}
+function parseTable(values) {
+  const cols = values[0].map(String);
+  return { cols, rows: values.slice(1).map((cells, i) => ({ i, cells })) };
+}
+const col = (t, name) => t.cols.indexOf(name);
+
+async function loadMonth(mi) {
+  const mn = MONTHS[mi];
+  const [exp, fix, inc, sav, bud] = await Promise.all([
+    tblRange('הוצאות_' + mn), tblRange('קבועות_' + mn), tblRange('הכנסות_' + mn), tblRange('חיסכון_' + mn), shRange(mn, 'F13:H26')
+  ]);
+  st.data[mi] = { exp: parseTable(exp), fix: parseTable(fix), inc: parseTable(inc), sav: parseTable(sav),
+    bud: bud.filter(r => !empty(r[0])).map(r => ({ name: String(r[0]), budget: num(r[1]), spent: num(r[2]) })) };
+}
+async function loadAll() {
+  if (st.loading) return; st.loading = true; setSync();
+  try {
+    await fileId();
+    await flush();
+    const need = [...new Set([st.m, st.m - 1, st.cur, st.cur - 1])].filter(i => i >= 0);
+    const [cats, goals, bank] = await Promise.all([
+      shRange('הגדרות', 'A4:C30'), shRange('כללי', 'H6:L9'), shRange(BANK_SHEET, BANK_RANGE), ...need.map(loadMonth)
+    ]);
+    st.cats = cats.map(r => r[0]).filter(v => !empty(v)).map(String);
+    st.goalNames = cats.map(r => r[2]).filter(v => !empty(v)).map(String);
+    st.goals = goals.filter(r => !empty(r[0])).map(r => ({ name: String(r[0]), now: num(r[3]), target: num(r[4]) }));
+    st.bank = num(bank[0][1]) || bank[0][1] === 0 ? { v: num(bank[0][1]), at: num(bank[1][1]) } : null;
+    st.err = null;
+  } catch (e) { handleErr(e); }
+  st.loading = false; setSync();
+  if (st.tab === 'add' && $('amt') && $('amt').value) head(); else render();
+}
+function handleErr(e) {
+  if (e.message === 'login' || e.message === 'redirect') return;
+  if (e instanceof TypeError) { st.err = 'offline'; return; }
+  st.err = e.status === 404 ? 'הקובץ לא נמצא ב-OneDrive: ' + CFG.filePath : 'שגיאה בחיבור לקובץ (' + (e.status || e.message) + ')';
+  toast(st.err, true);
+}
+
+// ---------- writes (with offline queue) ----------
+// op: {k:'exp'|'inc'|'sav', m, vals:{...}} | {k:'bank', v, at} | {k:'del', t, m, i}
+async function run(op) {
+  await fileId();
+  if (op.k === 'bank') return patchShRange(BANK_SHEET, BANK_RANGE, [['יתרת עו״ש', op.v], ['עודכן בתאריך', op.at]]);
+  const mn = MONTHS[op.m];
+  if (op.k === 'del') {
+    const name = { exp: 'הוצאות_', inc: 'הכנסות_', sav: 'חיסכון_' }[op.t] + mn;
+    const t = parseTable(await tblRange(name));
+    const row = t.rows[op.i];
+    if (!row || row.cells.map(String).join('|') !== op.sig) throw Object.assign(new Error('changed'), { status: 'השורה השתנתה באקסל, רענן ונסה שוב' });
+    return patchRow(name, op.i, t.cols.map((c, j) => op.t === 'sav' && c === 'מטרה' ? row.cells[j] : ''));
+  }
+  const name = { exp: 'הוצאות_', inc: 'הכנסות_', sav: 'חיסכון_' }[op.k] + mn;
+  const t = parseTable(await tblRange(name));
+  const v = op.vals, cells = t.cols.map(() => '');
+  const put = (c, x) => { const j = col(t, c); if (j >= 0) cells[j] = x; };
+  let free;
+  if (op.k === 'exp') {
+    put('קטגוריה', v.cat); put('תיאור', v.desc); put('תאריך', v.pay === CREDIT ? creditDate(op.m) : v.date); put('סכום', v.amt);
+    free = t.rows.find(r => r.cells.every(empty));
+  } else if (op.k === 'inc') {
+    put('תיאור', v.desc); put('תאריך', v.date); put('סכום', v.amt);
+    free = t.rows.find(r => r.cells.every(empty));
+  } else {
+    put('מטרה', v.cat); put('תאריך', v.date); put('סכום', v.amt);
+    const jg = col(t, 'מטרה'), ja = col(t, 'סכום');
+    free = t.rows.find(r => empty(r.cells[ja]) && String(r.cells[jg]) === v.cat) || t.rows.find(r => r.cells.every(empty));
+  }
+  if (free) return patchRow(name, free.i, cells);
+  if (op.k === 'exp') return addRow(name, cells);
+  throw Object.assign(new Error('full'), { status: 'הטבלה של ' + mn + ' מלאה. הוסף שורה בטבלה באקסל' });
+}
+async function submit(op, okMsg) {
+  try { await run(op); toast(okMsg); await loadAll(); }
+  catch (e) {
+    if (e instanceof TypeError || !navigator.onLine) { queue.push(op); store.set('queue', queue); toast('אין קליטה. נשמר בטלפון ויישלח כשתחזור קליטה'); setSync(); render(); }
+    else if (e.message !== 'login' && e.message !== 'redirect') toast(typeof e.status === 'string' ? e.status : 'לא נשמר (' + (e.status || e.message) + ')', true);
+  }
+}
+async function flush() {
+  while (queue.length) {
+    try { await run(queue[0]); queue.shift(); store.set('queue', queue); }
+    catch (e) { if (e instanceof TypeError) throw e; toast('רישום אחד לא נשלח: ' + (typeof e.status === 'string' ? e.status : e.message), true); queue.shift(); store.set('queue', queue); }
+  }
+}
+
+// ---------- derived numbers ----------
+function rowsOf(t, kind, mi) {
+  const ja = col(t, 'סכום'), jd = col(t, 'תאריך'), jc = col(t, kind === 'sav' ? 'מטרה' : 'קטגוריה'), jt = col(t, 'תיאור');
+  return t.rows.filter(r => !empty(r.cells[ja]) && num(r.cells[ja]) !== 0).map(r => {
+    const desc = jt >= 0 ? String(r.cells[jt] ?? '') : '', date = jd >= 0 ? num(r.cells[jd]) : 0;
+    const pay = mi !== undefined && date === creditDate(mi) ? CREDIT : CASH;
+    return { i: r.i, sig: r.cells.map(String).join('|'), amt: num(r.cells[ja]), date, cat: jc >= 0 ? String(r.cells[jc] ?? '') : '', desc, pay };
+  });
+}
+function monthStats(mi) {
+  const d = st.data[mi]; if (!d) return null;
+  const budget = d.bud.reduce((s, b) => s + b.budget, 0), spent = d.bud.reduce((s, b) => s + b.spent, 0);
+  const inc = rowsOf(d.inc, 'inc'), sav = rowsOf(d.sav, 'sav'), exp = rowsOf(d.exp, 'exp', mi);
+  return { budget, spent, inc, sav, exp, incSum: inc.reduce((s, r) => s + r.amt, 0), savSum: sav.reduce((s, r) => s + r.amt, 0) };
+}
+function liquid() {
+  if (!st.bank) return null;
+  const U = st.bank.at, T = todaySerial(), lines = [];
+  // כל הוצאה שהתאריך שלה אחרי עדכון היתרה עוד לא ירדה מהעו״ש (אשראי נרשם בתאריך החיוב)
+  let inA = 0, outA = 0, card = 0, fixed = 0;
+  for (const mi of [st.cur - 1, st.cur]) {
+    const d = st.data[mi]; if (!d) continue;
+    for (const r of rowsOf(d.inc, 'inc')) if (r.date > U && r.date <= T) inA += r.amt;
+    for (const r of rowsOf(d.sav, 'sav')) if (r.date > U && r.date <= T) outA += r.amt;
+    for (const r of rowsOf(d.exp, 'exp', mi)) if (r.date > U) { if (r.pay === CREDIT) card += r.amt; else outA += r.amt; }
+    for (const r of rowsOf(d.fix, 'fix')) if (r.date > U) fixed += r.amt;
+  }
+  return { bank: st.bank.v, at: st.bank.at, inA, outA, card, fixed, av: st.bank.v + inA - outA - card - fixed };
+}
+
+// ---------- UI ----------
+let tt;
+function toast(m, err) { const t = $('toast'); t.textContent = m; t.classList.toggle('err', !!err); t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), err ? 5000 : 2800); }
+function setSync() {
+  const s = $('sync');
+  s.className = 'sync' + (queue.length ? ' wait' : '');
+  s.textContent = st.loading ? 'מסנכרן…' : queue.length ? `ממתין לשליחה: ${queue.length}` : st.err === 'offline' ? 'אין חיבור' : st.err ? 'שגיאה ↻' : 'מסונכרן ↻';
+}
+function head() {
+  $('mName').textContent = MONTHS[st.m] + ' ' + CFG.year;
+  $('prevM').disabled = st.m === 0; $('nextM').disabled = st.m === 11;
+  $('leftCard').style.display = st.tab === 'save' ? 'none' : '';
+  const s = monthStats(st.m); if (!s) return;
+  const left = s.budget - s.spent;
+  $('leftN').textContent = nis(left);
+  $('leftOf').textContent = `הוצאת ${nis(s.spent)} מתוך ${nis(s.budget)}`;
+  $('leftBar').style.width = Math.max(0, Math.min(100, s.budget ? left / s.budget * 100 : 0)) + '%';
+  $('leftCard').classList.toggle('over', left < 0);
+}
+function catsFor() { return st.type === 'הוצאה' ? st.cats : st.type === 'חיסכון' ? (st.goalNames || []) : []; }
+
+function vAdd() {
+  const c = catsFor(); if (c.length && !c.includes(st.cat)) st.cat = c[0];
+  const [y, m, d] = todayParts();
+  const def = y === CFG.year ? isoOf(y, m, d) : isoOf(CFG.year, st.m + 1, 1);
+  $('screen').innerHTML = `<div class="seg">${['הוצאה', 'הכנסה', 'חיסכון'].map(t => `<button data-type="${t}" class="${t === st.type ? 'on' : ''}">${t}</button>`).join('')}</div>
+  <label class="l" for="amt">סכום</label><div class="amt"><input id="amt" inputmode="decimal" placeholder="0" autocomplete="off"><span>₪</span></div>
+  ${c.length ? `<label class="l">${st.type === 'חיסכון' ? 'מטרה' : 'קטגוריה'}</label><div class="chips">${c.map(x => `<button data-cat="${esc(x)}" class="${x === st.cat ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>` : ''}
+  ${st.type === 'הוצאה' ? `<label class="l">אמצעי תשלום</label><div class="chips">${[[CREDIT, 'אשראי'], [CASH, 'עו״ש / ביט / מזומן']].map(([k, t]) => `<button data-pay="${k}" class="${k === st.pay ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}
+  <div class="row2">${st.type !== 'חיסכון' ? `<div><label class="l" for="desc">תיאור</label><input class="f" id="desc" placeholder="${st.type === 'הכנסה' ? 'למשל: משכורת' : 'למשל: קפה עם נועה'}" autocomplete="off"></div>` : '<div></div>'}
+  <div><label class="l" for="day">תאריך</label><input class="f" id="day" type="date" value="${def}" min="${CFG.year}-01-01" max="${CFG.year}-12-31"></div></div>
+  <button class="go" id="go" disabled></button>`;
+  const amt = $('amt'), go = $('go'), day = $('day');
+  const label = () => { const mm = +day.value.slice(5, 7); go.textContent = 'הוסף ל' + (MONTHS[mm - 1] || MONTHS[st.m]); };
+  const ok = () => { go.disabled = !(num(amt.value) > 0) || !day.value || (st.type === 'הכנסה' && !$('desc').value.trim()); };
+  label(); amt.oninput = ok; day.onchange = () => { label(); ok(); }; if ($('desc')) $('desc').oninput = ok;
+  go.onclick = async () => {
+    const a = num(amt.value); if (!(a > 0)) return;
+    const [yy, mm, dd] = day.value.split('-').map(Number);
+    const desc = $('desc') ? $('desc').value.trim() : '';
+    const k = st.type === 'הוצאה' ? 'exp' : st.type === 'הכנסה' ? 'inc' : 'sav';
+    const op = { k, m: mm - 1, vals: { cat: st.cat, desc: desc || (k === 'exp' ? st.cat : ''), date: toSerial(yy, mm, dd), amt: a, pay: st.pay } };
+    go.disabled = true; go.textContent = 'שומר…';
+    await submit(op, `נוסף ${nis(a)} ל${MONTHS[mm - 1]} ✓`);
+    if (st.tab === 'add') { amt.value = ''; if ($('desc')) $('desc').value = ''; label(); ok(); }
+  };
+}
+function vMonth() {
+  const s = monthStats(st.m), d = st.data[st.m];
+  if (!s) { $('screen').innerHTML = '<p class="small">טוען…</p>'; return; }
+  const rows = d.bud.filter(b => b.budget > 0 || b.spent > 0).map(({ name, budget: b, spent: x }) => {
+    const cls = x > b ? 'red' : b && x >= b * .8 ? 'warn' : '', p = b ? Math.min(100, x / b * 100) : 100;
+    return `<div class="cat"><div class="h"><span>${esc(name)}</span><span class="n ${cls}">${nis(x)} / ${nis(b)}</span></div><div class="cbar"><i class="${cls === 'red' ? 'over' : cls}" style="width:${p}%"></i></div></div>`;
+  }).join('');
+  const all = [...s.exp.map(r => ({ ...r, t: 'exp' })), ...s.inc.map(r => ({ ...r, t: 'inc', cat: 'הכנסה' })), ...s.sav.map(r => ({ ...r, t: 'sav', desc: 'הפקדה', }))]
+    .sort((a, b) => b.date - a.date || b.i - a.i).slice(0, 40);
+  const pend = queue.filter(q => q.m === st.m && q.vals).map(q => `<div class="ent"><div><div>${esc(q.vals.desc || q.vals.cat)}</div><div class="pend">ממתין לשליחה</div></div><span class="v">${nis(q.vals.amt)}</span></div>`).join('');
+  const ents = all.map(r => `<div class="ent"><div><div>${esc(r.desc || r.cat)}</div><div class="d">${r.t === 'exp' && r.pay === CREDIT ? 'אשראי' : fmtDay(r.date)} · ${esc(r.cat)}</div></div>
+    <div style="display:flex;align-items:center;gap:2px"><span class="v ${r.t === 'exp' ? '' : 'in'}">${r.t === 'exp' ? '−' : '+'}${nis(r.amt)}</span><button class="x" data-del="${r.t}:${r.i}" aria-label="מחיקה">×</button></div></div>`).join('');
+  $('screen').innerHTML = `<h3>תקציב חודשי</h3>${rows}<h3>רישומים אחרונים</h3>${pend}${ents || '<p class="small">אין רישומים בחודש הזה עדיין</p>'}<p class="small">הוצאות קבועות מופיעות בתקציב, ונערכות באקסל.</p>`;
+  st.lastList = all;
+}
+function vBal() {
+  const s = monthStats(st.m), L = liquid();
+  const upd = `<label class="l" for="bankIn">עדכון יתרה מאפליקציית הבנק</label><div class="upd"><input class="f" id="bankIn" inputmode="decimal" placeholder="${L ? Math.round(L.bank) : 'יתרה בעו״ש'}" autocomplete="off"><button data-upd="1">עדכן</button></div>
+  <p class="small">מספיק לעדכן פעם בשבוע. בין העדכונים היתרה מתעדכנת לפי מה שאתה רושם.</p>`;
+  let top;
+  if (!L) top = `<div class="avail" style="cursor:default"><div class="small">כסף נזיל</div><div class="small" style="margin-top:6px">עוד לא הוזנה יתרת עו״ש. הזן אותה כאן מתחת.</div></div>${upd}`;
+  else top = `<button class="avail" data-open="1" aria-expanded="${st.open}"><span class="chev">${st.open ? 'הסתר ▲' : 'פירוט ▼'}</span><div class="small">כסף נזיל</div><div class="big">${nis(L.av)}</div><div class="small">עו״ש פחות חיובים שעוד לא ירדו</div></button>
+  ${st.open ? `<table class="calc"><tr><td>יתרה בעו״ש (עודכנה ב-${fmtDay(L.at)})</td><td>${nis(L.bank)}</td></tr>
+  ${L.inA ? `<tr><td>הכנסות שנכנסו מאז</td><td>+${nis(L.inA)}</td></tr>` : ''}${L.outA ? `<tr><td>הוצאות מהעו״ש והפקדות מאז</td><td>−${nis(L.outA)}</td></tr>` : ''}
+  ${L.card ? `<tr><td>אשראי שעוד לא חויב</td><td>−${nis(L.card)}</td></tr>` : ''}${L.fixed ? `<tr><td>הוצאות קבועות שעוד לא ירדו</td><td>−${nis(L.fixed)}</td></tr>` : ''}
+  <tr class="tot"><td>נזיל</td><td>${nis(L.av)}</td></tr></table>${upd}` : ''}`;
+  const k = s ? `<h3>מאזן ${MONTHS[st.m]}</h3><div class="kpis"><div class="kpi"><b>${nis(s.incSum)}</b><span>הכנסות</span></div><div class="kpi"><b>${nis(s.spent)}</b><span>הוצאות</span></div><div class="kpi"><b>${nis(s.savSum)}</b><span>הופקד לחיסכון</span></div><div class="kpi"><b>${nis(s.incSum - s.spent - s.savSum)}</b><span>נטו</span></div></div>` : '';
+  $('screen').innerHTML = top + k;
+}
+function vSave() {
+  $('screen').innerHTML = '<h3>חסכונות</h3>' + (st.goals.map(({ name, now, target }) => {
+    const p = target ? Math.min(100, now / target * 100) : 0;
+    return `<div class="goal"><div class="h"><span>${esc(name)}</span><span>${target ? Math.round(p) + '%' : ''}</span></div><div class="n">${nis(now)}${target ? ' מתוך ' + nis(target) : ''}</div><div class="cbar"><i style="width:${p}%"></i></div></div>`;
+  }).join('') || '<p class="small">אין מטרות בטבלת החסכונות</p>') +
+  `<div class="foot"><button id="logout">התנתקות</button><button id="reload">טעינה מחדש</button></div>`;
+  $('logout').onclick = () => msalApp.logoutRedirect({ postLogoutRedirectUri: location.origin + location.pathname });
+  $('reload').onclick = () => location.reload();
+}
+function render() {
+  head(); setSync();
+  ({ add: vAdd, month: vMonth, bal: vBal, save: vSave })[st.tab]();
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === st.tab));
+}
+
+// ---------- events ----------
+let pendingDel = null;
+$('tabs').onclick = e => { const b = e.target.closest('button'); if (b) { st.tab = b.dataset.t; render(); $('screen').scrollTop = 0; } };
+$('prevM').onclick = () => { if (st.m > 0) { st.m--; render(); loadAll(); } };
+$('nextM').onclick = () => { if (st.m < 11) { st.m++; render(); loadAll(); } };
+$('sync').onclick = () => loadAll();
+$('screen').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.type) { st.type = b.dataset.type; st.cat = ''; render(); }
+  else if (b.dataset.cat) { st.cat = b.dataset.cat; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }
+  else if (b.dataset.pay) { st.pay = b.dataset.pay; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }
+  else if (b.dataset.open) { st.open = !st.open; render(); }
+  else if (b.dataset.upd) {
+    const v = num($('bankIn').value); if (!$('bankIn').value.trim()) return;
+    st.bank = { v, at: todaySerial() }; st.open = true;
+    submit({ k: 'bank', v, at: todaySerial() }, 'יתרת העו״ש עודכנה ✓');
+  } else if (b.dataset.del) {
+    const [t, i] = b.dataset.del.split(':'); const r = (st.lastList || []).find(x => x.t === t && x.i === +i); if (!r) return;
+    pendingDel = { k: 'del', t, m: st.m, i: r.i, sig: r.sig };
+    $('dlgT').textContent = `למחוק את "${r.desc || r.cat}" (${nis(r.amt)}) מהקובץ?`; $('dlg').hidden = false;
+  }
+};
+$('dlgNo').onclick = () => { $('dlg').hidden = true; pendingDel = null; };
+$('dlgYes').onclick = () => { $('dlg').hidden = true; if (pendingDel) submit(pendingDel, 'נמחק מהקובץ'); pendingDel = null; };
+$('loginBtn').onclick = () => msalApp.loginRedirect({ scopes: SCOPES }).catch(e => showLogin(e.message));
+window.addEventListener('online', () => loadAll());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.fileId) loadAll(); });
+
+// ---------- start ----------
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+(async () => {
+  render();
+  if (!CFG.clientId || CFG.clientId.startsWith('PASTE')) { showLogin('חסר מזהה אפליקציה בקובץ config.js'); return; }
+  try {
+    await msalApp.initialize();
+    const res = await msalApp.handleRedirectPromise();
+    if (res && res.account) msalApp.setActiveAccount(res.account);
+  } catch (e) { showLogin('הכניסה נכשלה: ' + e.message); return; }
+  if (!msalApp.getAllAccounts().length) { showLogin(); return; }
+  $('login').hidden = true;
+  loadAll();
+})();
+}
