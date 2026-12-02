@@ -66,7 +66,7 @@ const wb = () => `/me/drive/items/${st.fileId}/workbook`;
 const enc = encodeURIComponent;
 const tblRange = name => g(`${wb()}/tables/${enc(name)}/range?$select=values`).then(r => r.values);
 const shRange = (sheet, addr) => g(`${wb()}/worksheets/${enc(sheet)}/range(address='${addr}')?$select=values`).then(r => r.values);
-const patchShRange = (sheet, addr, values) => g(`${wb()}/worksheets/${enc(sheet)}/range(address='${addr}')`, { method: 'PATCH', body: JSON.stringify({ values }) });
+const patchShRange = (sheet, addr, values, numberFormat) => g(`${wb()}/worksheets/${enc(sheet)}/range(address='${addr}')`, { method: 'PATCH', body: JSON.stringify(numberFormat ? { values, numberFormat } : { values }) });
 const patchRow = (name, i, values) => g(`${wb()}/tables/${enc(name)}/rows/itemAt(index=${i})`, { method: 'PATCH', body: JSON.stringify({ values: [values] }) });
 const addRow = (name, values) => g(`${wb()}/tables/${enc(name)}/rows/add`, { method: 'POST', body: JSON.stringify({ values: [values] }) });
 
@@ -121,7 +121,7 @@ function handleErr(e) {
 // op: {k:'exp'|'inc'|'sav', m, vals:{...}} | {k:'bank', v, at} | {k:'del', t, m, i}
 async function run(op) {
   await fileId();
-  if (op.k === 'bank') return patchShRange(BANK_SHEET, BANK_RANGE, [['יתרת עו״ש', op.v], ['עודכן בתאריך', op.at]]);
+  if (op.k === 'bank') return patchShRange(BANK_SHEET, BANK_RANGE, [['יתרת עו״ש', op.v], ['עודכן בתאריך', op.at]], [['General', '#,##0"₪"'], ['General', 'dd/mm/yyyy']]);
   const mn = MONTHS[op.m];
   if (op.k === 'del') {
     const name = { exp: 'הוצאות_', inc: 'הכנסות_', sav: 'חיסכון_' }[op.t] + mn;
