@@ -87,3 +87,8 @@ h3{font-size:17px;margin:16px 0 4px}
 .foot{margin-top:24px;display:flex;gap:16px;flex-wrap:wrap}
 .foot button{border:0;background:none;color:var(--mute);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:8px 0}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
+.ent[data-edit]{cursor:pointer}
+.ent[data-edit]:active{background:var(--bg)}
+.ent.fixed{opacity:.75}
+.editbar{display:flex;justify-content:space-between;align-items:center;background:var(--accsoft);border-radius:12px;padding:6px 6px 6px 14px;margin:4px 0 14px}
+.editbar button{border:0;background:var(--card);color:var(--ink);font:inherit;font-weight:700;border-radius:10px;min-height:40px;padding:0 14px;cursor:pointer}
