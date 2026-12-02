@@ -27,7 +27,7 @@ const creditDate = mi => mi === 11 ? toSerial(CFG.year + 1, 1, 10) : toSerial(CF
 
 // ---------- state ----------
 const st = {
-  tab: 'add', type: 'הוצאה', cat: '', pay: CREDIT, open: false,
+  tab: 'add', type: 'הוצאה', cat: '', pay: CASH, open: false,
   m: 0, cur: (() => { const [y, m] = todayParts(); return y === CFG.year ? m - 1 : y > CFG.year ? 11 : 0; })(),
   fileId: null, data: {}, cats: [], goals: [], bank: null, loading: false
 };
@@ -226,7 +226,7 @@ function vAdd() {
   $('screen').innerHTML = `<div class="seg">${['הוצאה', 'הכנסה', 'חיסכון'].map(t => `<button data-type="${t}" class="${t === st.type ? 'on' : ''}">${t}</button>`).join('')}</div>
   <label class="l" for="amt">סכום</label><div class="amt"><input id="amt" inputmode="decimal" placeholder="0" autocomplete="off"><span>₪</span></div>
   ${c.length ? `<label class="l">${st.type === 'חיסכון' ? 'מטרה' : 'קטגוריה'}</label><div class="chips">${c.map(x => `<button data-cat="${esc(x)}" class="${x === st.cat ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>` : ''}
-  ${st.type === 'הוצאה' ? `<label class="l">אמצעי תשלום</label><div class="chips">${[[CREDIT, 'אשראי'], [CASH, 'עו״ש / ביט / מזומן']].map(([k, t]) => `<button data-pay="${k}" class="${k === st.pay ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}
+  ${st.type === 'הוצאה' ? `<label class="l">אמצעי תשלום</label><div class="chips">${[[CASH, 'עו״ש / ביט / מזומן'], [CREDIT, 'אשראי']].map(([k, t]) => `<button data-pay="${k}" class="${k === st.pay ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}
   <div class="row2">${st.type !== 'חיסכון' ? `<div><label class="l" for="desc">תיאור</label><input class="f" id="desc" placeholder="${st.type === 'הכנסה' ? 'למשל: משכורת' : 'למשל: קפה עם נועה'}" autocomplete="off"></div>` : '<div></div>'}
   <div><label class="l" for="day">תאריך</label><input class="f" id="day" type="date" value="${def}" min="${CFG.year}-01-01" max="${CFG.year}-12-31"></div></div>
   <button class="go" id="go" disabled></button>`;
@@ -242,7 +242,8 @@ function vAdd() {
     const op = { k, m: mm - 1, vals: { cat: st.cat, desc: desc || (k === 'exp' ? st.cat : ''), date: toSerial(yy, mm, dd), amt: a, pay: st.pay } };
     go.disabled = true; go.textContent = 'שומר…';
     await submit(op, `נוסף ${nis(a)} ל${MONTHS[mm - 1]} ✓`);
-    if (st.tab === 'add') { amt.value = ''; if ($('desc')) $('desc').value = ''; label(); ok(); }
+    st.pay = CASH;
+    if (st.tab === 'add') { render(); }
   };
 }
 function vMonth() {

@@ -21,7 +21,7 @@ body{background:var(--card);color:var(--ink);font:16px/1.5 -apple-system,BlinkMa
 .seg button{border:0;background:none;font:inherit;font-weight:500;padding:10px 0;border-radius:9px;color:var(--ink);cursor:pointer;min-height:44px}
 .seg button.on{background:var(--card);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.15)}
 .amt{display:flex;align-items:center;gap:6px;border-bottom:2px solid var(--acc);margin-bottom:14px}
-.amt input{border:0;background:none;color:var(--ink);font:800 40px inherit;font-family:inherit;width:100%;padding:4px 0;outline:none}
+.amt input{border:0;background:none;color:var(--ink);font-family:inherit;font-size:40px;font-weight:800;line-height:1.2;width:100%;padding:4px 0;outline:none;-webkit-appearance:none;border-radius:0}
 .amt span{font-size:28px;font-weight:700;color:var(--mute)}
 .l{display:block;font-size:13px;color:var(--mute);margin:0 0 6px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
