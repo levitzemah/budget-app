@@ -320,9 +320,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 // ---------- no zoom (pinch / double tap) ----------
 for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
-let lastTouch = 0;
-document.addEventListener('touchend', e => { const now = Date.now(); if (now - lastTouch < 350 && e.target.closest('button')) e.preventDefault(); lastTouch = now; }, { passive: false });
-document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+// לחיצה כפולה: מטופל ב-CSS (touch-action: manipulation), כך שלחיצות מהירות על החצים עדיין עובדות
 
 // ---------- start ----------
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
