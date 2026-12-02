@@ -99,12 +99,15 @@ async function loadAll() {
     await flush();
     const need = [...new Set([st.m, st.m - 1, st.cur, st.cur - 1])].filter(i => i >= 0);
     const [cats, goals, bank] = await Promise.all([
-      shRange('הגדרות', 'A4:C30'), shRange('כללי', 'H6:L9'), shRange(BANK_SHEET, BANK_RANGE), ...need.map(loadMonth)
+      shRange('הגדרות', 'A4:C30'), shRange('כללי', 'H6:L9'), shRange(BANK_SHEET, 'G3:L22'), ...need.map(loadMonth)
     ]);
     st.cats = cats.map(r => r[0]).filter(v => !empty(v)).map(String);
     st.goalNames = cats.map(r => r[2]).filter(v => !empty(v)).map(String);
     st.goals = goals.filter(r => !empty(r[0])).map(r => ({ name: String(r[0]), now: num(r[3]), target: num(r[4]) }));
     st.bank = num(bank[0][1]) || bank[0][1] === 0 ? { v: num(bank[0][1]), at: num(bank[1][1]) } : null;
+    // חישוב הכסף הנזיל מגיליון הגדרות (G6:L22), כדי שהאפליקציה והאקסל יציגו אותו מספר
+    const t = bank[17], av = bank[19] && bank[19][1];
+    st.xl = st.bank && typeof av === 'number' ? { inA: num(t[1]), sav: num(t[2]), cash: num(t[3]), card: num(t[4]), fixed: num(t[5]), av } : null;
     st.err = null;
   } catch (e) { handleErr(e); }
   st.loading = false; setSync();
@@ -180,6 +183,7 @@ function monthStats(mi) {
 }
 function liquid() {
   if (!st.bank) return null;
+  if (st.xl) { const x = st.xl; return { bank: st.bank.v, at: st.bank.at, inA: x.inA, outA: x.sav + x.cash, card: x.card, fixed: x.fixed, av: x.av }; }
   const U = st.bank.at, T = todaySerial(), lines = [];
   // כל הוצאה שהתאריך שלה אחרי עדכון היתרה עוד לא ירדה מהעו״ש (אשראי נרשם בתאריך החיוב)
   let inA = 0, outA = 0, card = 0, fixed = 0;
@@ -304,7 +308,7 @@ $('screen').onclick = e => {
   else if (b.dataset.open) { st.open = !st.open; render(); }
   else if (b.dataset.upd) {
     const v = num($('bankIn').value); if (!$('bankIn').value.trim()) return;
-    st.bank = { v, at: todaySerial() }; st.open = true;
+    st.bank = { v, at: todaySerial() }; st.xl = null; st.open = true;
     submit({ k: 'bank', v, at: todaySerial() }, 'יתרת העו״ש עודכנה ✓');
   } else if (b.dataset.del) {
     const [t, i] = b.dataset.del.split(':'); const r = (st.lastList || []).find(x => x.t === t && x.i === +i); if (!r) return;
