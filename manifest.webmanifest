@@ -1,12 +1,12 @@
 {
-  "name": "תקציב 2027",
-  "short_name": "תקציב",
+  "name": "ניהול תקציב",
+  "short_name": "ניהול תקציב",
   "lang": "he",
   "dir": "rtl",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0f1217",
+  "background_color": "#000000",
   "theme_color": "#0b4f8a",
   "icons": [
     {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
