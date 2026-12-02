@@ -147,7 +147,6 @@ async function run(op) {
     free = t.rows.find(r => empty(r.cells[ja]) && String(r.cells[jg]) === v.cat) || t.rows.find(r => r.cells.every(empty));
   }
   if (free) return patchRow(name, free.i, cells);
-  if (op.k === 'exp') return addRow(name, cells);
   throw Object.assign(new Error('full'), { status: 'הטבלה של ' + mn + ' מלאה. הוסף שורה בטבלה באקסל' });
 }
 async function submit(op, okMsg) {
