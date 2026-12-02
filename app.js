@@ -213,7 +213,12 @@ function head() {
   $('leftBar').style.width = Math.max(0, Math.min(100, s.budget ? left / s.budget * 100 : 0)) + '%';
   $('leftCard').classList.toggle('over', left < 0);
 }
-function catsFor() { return st.type === 'הוצאה' ? st.cats : st.type === 'חיסכון' ? (st.goalNames || []) : []; }
+function orderedCats() {
+  const ord = CFG.categoryOrder || [], hid = CFG.hiddenCategories || [];
+  const rank = c => { const i = ord.indexOf(c); return i < 0 ? 999 : i; };
+  return st.cats.filter(c => !hid.includes(c)).sort((a, b) => rank(a) - rank(b));
+}
+function catsFor() { return st.type === 'הוצאה' ? orderedCats() : st.type === 'חיסכון' ? (st.goalNames || []) : []; }
 
 function vAdd() {
   const c = catsFor(); if (c.length && !c.includes(st.cat)) st.cat = c[0];
