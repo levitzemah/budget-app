@@ -234,7 +234,7 @@ function liquid() {
 
 // ---------- UI ----------
 let tt;
-function toast(m, err) { const t = $('toast'); t.textContent = m; t.classList.toggle('err', !!err); t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), err ? 5000 : 2800); }
+function toast(m, err) { window.fx && fx.toast && fx.toast(m, err); const t = $('toast'); t.textContent = m; t.classList.toggle('err', !!err); t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), err ? 5000 : 2800); }
 function setSync() {
   const s = $('sync');
   s.className = 'sync' + (queue.length ? ' wait' : '');
@@ -324,14 +324,16 @@ function vSave() {
     const p = target ? Math.min(100, now / target * 100) : 0;
     return `<div class="goal"><div class="h"><span>${esc(name)}</span><span>${target ? Math.round(p) + '%' : ''}</span></div><div class="n">${nis(now)}${target ? ' מתוך ' + nis(target) : ''}</div><div class="cbar"><i style="width:${p}%"></i></div></div>`;
   }).join('') || '<p class="small">אין מטרות בטבלת החסכונות</p>') +
-  `<div class="foot"><button id="logout">התנתקות</button><button id="reload">טעינה מחדש</button></div>`;
+  `<div class="foot"><button id="termT">${document.body.classList.contains('term') ? 'מצב רגיל' : 'מצב טרמינל >_'}</button><button id="logout">התנתקות</button><button id="reload">טעינה מחדש</button></div>`;
   $('logout').onclick = () => msalApp.logoutRedirect({ postLogoutRedirectUri: location.origin + location.pathname });
   $('reload').onclick = () => location.reload();
+  $('termT').onclick = () => { window.fx && fx.toggle(); render(); };
 }
 function render() {
   head(); setSync();
   ({ add: vAdd, month: vMonth, bal: vBal, save: vSave })[st.tab]();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === st.tab));
+  window.fx && fx.render && fx.render(st.tab);
 }
 
 // ---------- events ----------

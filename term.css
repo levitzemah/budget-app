@@ -1,0 +1,64 @@
+/* מצב טרמינל: אותה אפליקציה, עיצוב של מסך מחשב ישן. פעיל רק כש-body מקבל class="term" */
+@import url("https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap");
+body.term{--bg:#06140c;--ink:#c8ffd9;--mute:#2fae63;--card:#020604;--line:#0f3a22;--acc:#39ff88;--accsoft:#06180e;--red:#ff4d5e;--ok:#39ff88;--warn:#ffb000;color-scheme:dark;
+  font-family:"Share Tech Mono",Heebo,ui-monospace,Menlo,monospace;text-shadow:0 0 5px rgba(57,255,136,.45)}
+body.term .app::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:20;background:repeating-linear-gradient(0deg,rgba(0,0,0,.25) 0 1px,transparent 1px 3px)}
+body.term .app::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:21;background:radial-gradient(ellipse at center,transparent 58%,rgba(0,0,0,.6) 100%);animation:tflick 5s infinite steps(1)}
+@keyframes tflick{0%,100%{opacity:1}47%{opacity:.85}48%{opacity:1}83%{opacity:.92}}
+body.term .month b{font-weight:400;color:var(--acc)}
+body.term .month b::before{content:"~/";color:var(--mute)}
+body.term .left{background:transparent;border:1px solid var(--acc);border-radius:0;color:var(--acc);box-shadow:0 0 18px rgba(57,255,136,.18) inset}
+body.term .left .lab{color:var(--mute)}
+body.term .left .big{font-weight:400;text-shadow:0 0 12px rgba(57,255,136,.8)}
+body.term .left.over{border-color:var(--red);color:var(--red)}
+body.term .bar{background:var(--line);border-radius:0}
+body.term .bar i,body.term .cbar i{border-radius:0;background:repeating-linear-gradient(90deg,var(--acc) 0 6px,transparent 6px 8px);box-shadow:0 0 8px rgba(57,255,136,.6)}
+body.term .left.over .bar i,body.term .cbar i.over{background:repeating-linear-gradient(90deg,var(--red) 0 6px,transparent 6px 8px)}
+body.term .cbar i.warn{background:repeating-linear-gradient(90deg,var(--warn) 0 6px,transparent 6px 8px)}
+body.term .cbar{border-radius:0;background:var(--line)}
+body.term h3{font-weight:400;font-size:14px;color:var(--mute)}
+body.term h3::before{content:"$ ";color:var(--acc)}
+body.term .seg{border-radius:0;background:transparent;border:1px solid var(--line)}
+body.term .seg button{border-radius:0;color:var(--mute)}
+body.term .seg button.on{background:var(--acc);color:#001a0b;box-shadow:0 0 12px rgba(57,255,136,.5);text-shadow:none}
+body.term .amt{border:1px solid var(--mute);border-bottom-color:var(--acc);padding:4px 12px;background:rgba(57,255,136,.03)}
+body.term .amt input{font-weight:400;color:var(--acc);caret-color:var(--acc);text-shadow:0 0 10px rgba(57,255,136,.7)}
+body.term .chips button{border-radius:0;background:transparent;border-color:var(--line);color:var(--mute)}
+body.term .chips button.on{background:var(--acc);border-color:var(--acc);color:#001a0b;text-shadow:none;box-shadow:0 0 12px rgba(57,255,136,.5)}
+body.term .f{border-radius:0;background:transparent;border-color:var(--line);color:var(--ink);color-scheme:dark}
+body.term .go{border-radius:0;background:var(--acc);color:#001a0b;font-weight:400;letter-spacing:1px;text-shadow:none;box-shadow:0 0 20px rgba(57,255,136,.45)}
+body.term .go::after{content:" ⏎"}
+body.term .go:disabled{box-shadow:none}
+body.term .tabs{background:var(--card);border-top-color:var(--line)}
+body.term .tabs button{color:var(--mute)}
+body.term .tabs button.on{color:var(--acc);font-weight:400}
+body.term .tabs svg{filter:drop-shadow(0 0 4px rgba(57,255,136,.6))}
+body.term .avail{border-radius:0;background:transparent;border:1px solid var(--acc);box-shadow:0 0 18px rgba(57,255,136,.15) inset}
+body.term .avail .big{font-weight:400;text-shadow:0 0 14px rgba(57,255,136,.8)}
+body.term .avail .chev{font-weight:400}
+body.term .calc tr.tot td{font-weight:400;color:var(--acc)}
+body.term .upd button,body.term .editbar button{border-radius:0;font-weight:400;text-shadow:none}
+body.term .upd button{color:#001a0b}
+body.term .kpi,body.term .goal{border-radius:0;background:transparent;border:1px solid var(--line)}
+body.term .kpi b{font-weight:400;color:var(--acc)}
+body.term .goal .h{font-weight:400}
+body.term .goal .cbar{background:var(--line)}
+body.term .ent .v{font-weight:400}
+body.term .ent .x{border-radius:0}
+body.term .editbar{border-radius:0;border:1px dashed var(--acc)}
+body.term .toast{border-radius:0;background:#001a0b;color:var(--acc);border:1px solid var(--acc);box-shadow:0 0 18px rgba(57,255,136,.4)}
+body.term .toast::before{content:"> "}
+body.term .toast.err{background:#1a0004;color:var(--red);border-color:var(--red);box-shadow:0 0 18px rgba(255,77,94,.4)}
+body.term .dlg .box,body.term .dbtn button{border-radius:0}
+body.term .dlg .box{border:1px solid var(--acc)}
+body.term .login{background:var(--card)}
+body.term .login .logo{border-radius:0;box-shadow:0 0 18px rgba(57,255,136,.5)}
+body.term .n.red,body.term .n.warn,body.term .pend{font-weight:400}
+body.term .glitch{animation:tgl .32s steps(2) 1}
+@keyframes tgl{0%{transform:translate(2px,-1px);filter:hue-rotate(40deg) brightness(1.3)}50%{transform:translate(-2px,1px)}100%{transform:none;filter:none}}
+.tboot{position:fixed;inset:0;z-index:30;background:#020604;color:#39ff88;font:15px/1.6 "Share Tech Mono",ui-monospace,monospace;padding:28px 20px max(40px,env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:flex-end;direction:ltr;text-shadow:0 0 6px rgba(57,255,136,.6);transition:opacity .3s,transform .3s}
+.tboot .dim{color:#1d8f4c}
+.tboot.out{opacity:0;transform:scaleY(.02)}
+body.term .cur::after{content:"█";animation:tblink 1s steps(1) infinite}
+@keyframes tblink{50%{opacity:0}}
+@media(prefers-reduced-motion:reduce){body.term .app::after,body.term .glitch{animation:none}.tboot{transition:none}}
