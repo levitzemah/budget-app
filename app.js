@@ -172,7 +172,7 @@ async function run(op) {
     const t = parseTable(await tblRange(name));
     const row = t.rows[op.i];
     if (!row || row.cells.map(String).join('|') !== op.sig) throw Object.assign(new Error('changed'), { status: 'השורה השתנתה באקסל, רענן ונסה שוב' });
-    return patchRow(name, op.i, cellsFor(t, op.t, op.m, op.vals));
+    const r = await patchRow(name, op.i, cellsFor(t, op.t, op.m, op.vals)); stamp(mn, op.t, op.i); return r;
   }
   const name = TBL[op.k] + mn;
   const t = parseTable(await tblRange(name));
@@ -182,9 +182,12 @@ async function run(op) {
     const jg = col(t, 'מטרה'), ja = col(t, 'סכום');
     free = t.rows.find(r => empty(r.cells[ja]) && String(r.cells[jg]) === op.vals.cat) || t.rows.find(r => r.cells.every(empty));
   } else free = t.rows.find(r => r.cells.every(empty));
-  if (free) return patchRow(name, free.i, cells);
+  if (free) { const r = await patchRow(name, free.i, cells); stamp(mn, op.k, free.i); return r; }
   throw Object.assign(new Error('full'), { status: 'הטבלה של ' + mn + ' מלאה. הוסף שורה בטבלה באקסל' });
 }
+// סדר ההוספה נשמר בטלפון, כדי שהרישום האחרון יופיע ראשון
+function stamps() { try { return JSON.parse(localStorage.getItem('budget.stamps') || '{}'); } catch (e) { return {}; } }
+function stamp(mn, t, i) { const s = stamps(); s[mn + ':' + t + ':' + i] = Date.now(); const k = Object.keys(s).sort((a, b) => s[b] - s[a]).slice(0, 300); localStorage.setItem('budget.stamps', JSON.stringify(Object.fromEntries(k.map(x => [x, s[x]])))); }
 async function submit(op, okMsg) {
   try { await run(op); toast(okMsg); await loadAll(); }
   catch (e) {
@@ -317,9 +320,9 @@ function vMonth() {
     const cls = x > b ? 'red' : b && x >= b * .8 ? 'warn' : '', p = b ? Math.min(100, x / b * 100) : 100;
     return `<div class="cat"><div class="h"><span>${esc(name)}</span><span class="n ${cls}">${nis(x)} / ${nis(b)}</span></div><div class="cbar"><i class="${cls === 'red' ? 'over' : cls}" style="width:${p}%"></i></div></div>`;
   }).join('');
-  const fix = rowsOf(d.fix, 'fix').map(r => ({ ...r, t: 'fix' }));
+  const fix = rowsOf(d.fix, 'fix').map(r => ({ ...r, t: 'fix' })), SS = stamps();
   const all = [...[...s.exp.map(r => ({ ...r, t: 'exp' })), ...s.inc.map(r => ({ ...r, t: 'inc', cat: 'הכנסה' })), ...s.sav.map(r => ({ ...r, t: 'sav', desc: 'הפקדה', }))]
-    .sort((a, b) => b.date - a.date || b.i - a.i).slice(0, 40), ...fix.sort((a, b) => a.date - b.date)];
+    .map(r => ({ ...r, ts: SS[MONTHS[st.m] + ':' + r.t + ':' + r.i] || 0 })).sort((a, b) => b.ts - a.ts || (a.t === b.t ? b.i - a.i : b.date - a.date)).slice(0, 40), ...fix.sort((a, b) => a.date - b.date)];
   const pend = queue.filter(q => q.m === st.m && q.vals).map(q => `<div class="ent"><div><div>${esc(q.vals.desc || q.vals.cat)}</div><div class="pend">ממתין לשליחה</div></div><span class="v">${nis(q.vals.amt)}</span></div>`).join('');
   const ents = all.map((r, k) => `${r.t === 'fix' && (k === 0 || all[k - 1].t !== 'fix') ? '<h3>הוצאות קבועות</h3>' : ''}<div class="ent${r.t === 'fix' ? ' fixed' : ''}"${r.t === 'fix' ? '' : ` data-edit="${r.t}:${r.i}" role="button" tabindex="0"`}><div><div>${esc(r.desc || r.cat)}</div><div class="d">${r.t === 'fix' ? 'קבועה · ' + fmtDay(r.date) : r.t === 'exp' && r.pay === CREDIT ? 'אשראי' : fmtDay(r.date)} · ${esc(r.cat)}</div></div>
     <div style="display:flex;align-items:center;gap:2px"><span class="v ${r.t === 'exp' || r.t === 'fix' ? '' : 'in'}">${r.t === 'exp' || r.t === 'fix' ? '−' : '+'}${nis(r.amt)}</span>${r.t === 'fix' ? '<span class="x"></span>' : `<button class="x" data-del="${r.t}:${r.i}" aria-label="מחיקה">×</button>`}</div></div>`).join('');
