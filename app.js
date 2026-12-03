@@ -6,7 +6,8 @@ const SCOPES = ['Files.ReadWrite'];
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const CASH = 'עו״ש';       // תשלום שיורד מיד מהעו״ש (ביט, מזומן, העברה)
 const CREDIT = 'אשראי';    // יורד ב-10 לחודש הבא
-const BANK_SHEET = 'כללי', BANK_RANGE = 'P9:P10', PREV_CARD = 'P11:P11';
+// תאי הקלט בגיליון כללי מזוהים לפי שם קבוע באקסל, כך שאפשר להזיז אותם. ברירת מחדל אם השם חסר:
+const NAMES = { BankBalance: ['כללי', 'P9'], BankDate: ['כללי', 'P10'], PrevCredit: ['כללי', 'P11'] };
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -65,6 +66,21 @@ async function g(path, opt = {}) {
 const wb = () => `/me/drive/items/${st.fileId}/workbook`;
 const enc = encodeURIComponent;
 const tblRange = name => g(`${wb()}/tables/${enc(name)}/range?$select=values`).then(r => r.values);
+const nameAddr = async n => {
+  if (st.addr && st.addr[n]) return st.addr[n];
+  let a = NAMES[n];
+  try {
+    const r = await g(`${wb()}/names/${enc(n)}/range?$select=address`);
+    const i = r.address.lastIndexOf('!');
+    a = [r.address.slice(0, i).replace(/^'|'$/g, '').replace(/''/g, "'"), r.address.slice(i + 1).replace(/\$/g, '')];
+  } catch (e) {
+    if (!e || e.status !== 404) throw e;
+    // השם עוד לא קיים בקובץ: יוצרים אותו על הכתובת הרגילה, ומעכשיו אפשר להזיז את התא באקסל
+    const ref = "='" + a[0] + "'!$" + a[1].replace(/\d+/, d => '$' + d);
+    try { await g(`${wb()}/names/add`, { method: 'POST', body: JSON.stringify({ name: n, reference: ref, comment: 'תא קלט של אפליקציית ניהול תקציב' }) }); } catch (e2) { /* לא קריטי */ }
+  }
+  (st.addr = st.addr || {})[n] = a; return a;
+};
 const shRange = (sheet, addr) => g(`${wb()}/worksheets/${enc(sheet)}/range(address='${addr}')?$select=values`).then(r => r.values);
 const patchShRange = (sheet, addr, values, numberFormat) => g(`${wb()}/worksheets/${enc(sheet)}/range(address='${addr}')`, { method: 'PATCH', body: JSON.stringify(numberFormat ? { values, numberFormat } : { values }) });
 const patchRow = (name, i, values) => g(`${wb()}/tables/${enc(name)}/rows/itemAt(index=${i})`, { method: 'PATCH', body: JSON.stringify({ values: [values] }) });
@@ -96,10 +112,11 @@ async function loadAll() {
   if (st.loading) return; st.loading = true; setSync();
   try {
     await fileId();
+    st.addr = null;
     await flush();
     const need = [...new Set([st.m, st.m - 1, st.cur, st.cur - 1])].filter(i => i >= 0);
     const [cats, goals, bank, prev] = await Promise.all([
-      shRange('הגדרות', 'A4:C30'), shRange('כללי', 'H6:L9'), shRange('הגדרות', 'G3:L22'), shRange(BANK_SHEET, PREV_CARD).catch(() => [[0]]), ...need.map(loadMonth)
+      shRange('הגדרות', 'A4:C30'), shRange('כללי', 'H6:L9'), shRange('הגדרות', 'G3:L22'), nameAddr('PrevCredit').then(a => shRange(a[0], a[1])).catch(() => [[0]]), ...need.map(loadMonth)
     ]);
     st.cats = cats.map(r => r[0]).filter(v => !empty(v)).map(String);
     st.goalNames = cats.map(r => r[2]).filter(v => !empty(v)).map(String);
@@ -133,7 +150,11 @@ function cellsFor(t, kind, m, v) {
 }
 async function run(op) {
   await fileId();
-  if (op.k === 'bank') return patchShRange(BANK_SHEET, BANK_RANGE, [[op.v], [op.at]], [['#,##0"₪"'], ['dd/mm/yyyy']]);
+  if (op.k === 'bank') {
+    const [b, d] = [await nameAddr('BankBalance'), await nameAddr('BankDate')];
+    await patchShRange(b[0], b[1], [[op.v]], [['#,##0"₪"']]);
+    return patchShRange(d[0], d[1], [[op.at]], [['dd/mm/yyyy']]);
+  }
   const mn = MONTHS[op.m];
   if (op.k === 'del') {
     const name = TBL[op.t] + mn;
