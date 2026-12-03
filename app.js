@@ -6,7 +6,7 @@ const SCOPES = ['Files.ReadWrite'];
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const CASH = 'עו״ש';       // תשלום שיורד מיד מהעו״ש (ביט, מזומן, העברה)
 const CREDIT = 'אשראי';    // יורד ב-10 לחודש הבא
-const BANK_SHEET = 'הגדרות', BANK_RANGE = 'G3:H4';
+const BANK_SHEET = 'כללי', BANK_RANGE = 'P9:P10', PREV_CARD = 'P11:P11';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -98,12 +98,13 @@ async function loadAll() {
     await fileId();
     await flush();
     const need = [...new Set([st.m, st.m - 1, st.cur, st.cur - 1])].filter(i => i >= 0);
-    const [cats, goals, bank] = await Promise.all([
-      shRange('הגדרות', 'A4:C30'), shRange('כללי', 'H6:L9'), shRange(BANK_SHEET, 'G3:L22'), ...need.map(loadMonth)
+    const [cats, goals, bank, prev] = await Promise.all([
+      shRange('הגדרות', 'A4:C30'), shRange('כללי', 'H6:L9'), shRange('הגדרות', 'G3:L22'), shRange(BANK_SHEET, PREV_CARD).catch(() => [[0]]), ...need.map(loadMonth)
     ]);
     st.cats = cats.map(r => r[0]).filter(v => !empty(v)).map(String);
     st.goalNames = cats.map(r => r[2]).filter(v => !empty(v)).map(String);
     st.goals = goals.filter(r => !empty(r[0])).map(r => ({ name: String(r[0]), now: num(r[3]), target: num(r[4]) }));
+    st.prevCard = num(prev && prev[0] && prev[0][0]);
     st.bank = num(bank[0][1]) || bank[0][1] === 0 ? { v: num(bank[0][1]), at: num(bank[1][1]) } : null;
     // חישוב הכסף הנזיל מגיליון הגדרות (G6:L22), כדי שהאפליקציה והאקסל יציגו אותו מספר
     const t = bank[17], av = bank[19] && bank[19][1];
@@ -132,7 +133,7 @@ function cellsFor(t, kind, m, v) {
 }
 async function run(op) {
   await fileId();
-  if (op.k === 'bank') return patchShRange(BANK_SHEET, BANK_RANGE, [['יתרת עו״ש', op.v], ['עודכן בתאריך', op.at]], [['General', '#,##0"₪"'], ['General', 'dd/mm/yyyy']]);
+  if (op.k === 'bank') return patchShRange(BANK_SHEET, BANK_RANGE, [[op.v], [op.at]], [['#,##0"₪"'], ['dd/mm/yyyy']]);
   const mn = MONTHS[op.m];
   if (op.k === 'del') {
     const name = TBL[op.t] + mn;
@@ -202,6 +203,8 @@ function liquid() {
     for (const r of rowsOf(d.exp, 'exp', mi)) if (r.date > U) { if (r.pay === CREDIT) card += r.amt; else outA += r.amt; }
     for (const r of rowsOf(d.fix, 'fix')) if (r.date > U) fixed += r.amt;
   }
+  // אשראי מהשנה הקודמת שיורד ב-10.1 (כללי P11), רק אם היתרה עודכנה לפני החיוב
+  if (U < toSerial(CFG.year, 1, 10)) card += st.prevCard || 0;
   return { bank: st.bank.v, at: st.bank.at, inA, outA, card, fixed, av: st.bank.v + inA - outA - card - fixed };
 }
 
