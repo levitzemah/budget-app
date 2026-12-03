@@ -262,8 +262,7 @@ const RECENT = 'budget.recentCats';
 function recentCats(c) { let r = []; try { r = JSON.parse(localStorage.getItem(RECENT) || '[]'); } catch (e) {} return r.filter(x => c.includes(x)).slice(0, 3); }
 function pushRecent(x) { if (!x) return; let r = []; try { r = JSON.parse(localStorage.getItem(RECENT) || '[]'); } catch (e) {} localStorage.setItem(RECENT, JSON.stringify([x, ...r.filter(v => v !== x)].slice(0, 6))); }
 function catPicker(c) {
-  const rec = recentCats(c);
-  return `<label class="l">קטגוריה</label>${rec.length ? `<div class="chips recent">${rec.map(x => `<button data-cat="${esc(x)}" class="${x === st.cat ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>` : ''}
+  return `<label class="l">קטגוריה</label>
   <button class="pick" id="pickCat" data-pick="1"><span id="pickTxt">${esc(st.cat)}</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>`;
 }
 function setCat(x) {
@@ -319,10 +318,10 @@ function vMonth() {
     return `<div class="cat"><div class="h"><span>${esc(name)}</span><span class="n ${cls}">${nis(x)} / ${nis(b)}</span></div><div class="cbar"><i class="${cls === 'red' ? 'over' : cls}" style="width:${p}%"></i></div></div>`;
   }).join('');
   const fix = rowsOf(d.fix, 'fix').map(r => ({ ...r, t: 'fix' }));
-  const all = [...s.exp.map(r => ({ ...r, t: 'exp' })), ...s.inc.map(r => ({ ...r, t: 'inc', cat: 'הכנסה' })), ...s.sav.map(r => ({ ...r, t: 'sav', desc: 'הפקדה', })), ...fix]
-    .sort((a, b) => b.date - a.date || b.i - a.i).slice(0, 40);
+  const all = [...[...s.exp.map(r => ({ ...r, t: 'exp' })), ...s.inc.map(r => ({ ...r, t: 'inc', cat: 'הכנסה' })), ...s.sav.map(r => ({ ...r, t: 'sav', desc: 'הפקדה', }))]
+    .sort((a, b) => b.date - a.date || b.i - a.i).slice(0, 40), ...fix.sort((a, b) => a.date - b.date)];
   const pend = queue.filter(q => q.m === st.m && q.vals).map(q => `<div class="ent"><div><div>${esc(q.vals.desc || q.vals.cat)}</div><div class="pend">ממתין לשליחה</div></div><span class="v">${nis(q.vals.amt)}</span></div>`).join('');
-  const ents = all.map(r => `<div class="ent${r.t === 'fix' ? ' fixed' : ''}"${r.t === 'fix' ? '' : ` data-edit="${r.t}:${r.i}" role="button" tabindex="0"`}><div><div>${esc(r.desc || r.cat)}</div><div class="d">${r.t === 'fix' ? 'קבועה · ' + fmtDay(r.date) : r.t === 'exp' && r.pay === CREDIT ? 'אשראי' : fmtDay(r.date)} · ${esc(r.cat)}</div></div>
+  const ents = all.map((r, k) => `${r.t === 'fix' && (k === 0 || all[k - 1].t !== 'fix') ? '<h3>הוצאות קבועות</h3>' : ''}<div class="ent${r.t === 'fix' ? ' fixed' : ''}"${r.t === 'fix' ? '' : ` data-edit="${r.t}:${r.i}" role="button" tabindex="0"`}><div><div>${esc(r.desc || r.cat)}</div><div class="d">${r.t === 'fix' ? 'קבועה · ' + fmtDay(r.date) : r.t === 'exp' && r.pay === CREDIT ? 'אשראי' : fmtDay(r.date)} · ${esc(r.cat)}</div></div>
     <div style="display:flex;align-items:center;gap:2px"><span class="v ${r.t === 'exp' || r.t === 'fix' ? '' : 'in'}">${r.t === 'exp' || r.t === 'fix' ? '−' : '+'}${nis(r.amt)}</span>${r.t === 'fix' ? '<span class="x"></span>' : `<button class="x" data-del="${r.t}:${r.i}" aria-label="מחיקה">×</button>`}</div></div>`).join('');
   $('screen').innerHTML = `<h3>תקציב חודשי</h3>${rows}<h3>רישומים אחרונים</h3>${pend}${ents || '<p class="small">אין רישומים בחודש הזה עדיין</p>'}<p class="small">לחיצה על רישום פותחת אותו לעריכה. הוצאות קבועות נערכות באקסל.</p>`;
   st.lastList = all;
