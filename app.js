@@ -116,7 +116,7 @@ async function loadAll() {
     await flush();
     const need = [...new Set([st.m, st.m - 1, st.cur, st.cur - 1])].filter(i => i >= 0);
     const [cats, goals, bank, prev] = await Promise.all([
-      shRange('הגדרות', 'A4:C30'), shRange('כללי', 'H6:L9'), shRange('הגדרות', 'G3:L22'), (async () => { // גם מוודא שהשמות הקבועים קיימים בקובץ
+      shRange('הגדרות', 'A4:C30'), tblRange('חסכונות').then(v => v.slice(1)), shRange('הגדרות', 'G3:L22'), (async () => { // גם מוודא שהשמות הקבועים קיימים בקובץ
         await nameAddr('BankBalance').catch(() => 0); await nameAddr('BankDate').catch(() => 0);
         const a = await nameAddr('PrevCredit'); return shRange(a[0], a[1]);
       })().catch(() => [[0]]), ...need.map(loadMonth)
