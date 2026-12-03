@@ -258,14 +258,35 @@ function orderedCats() {
 }
 function catsFor() { return st.type === 'הוצאה' ? orderedCats() : st.type === 'חיסכון' ? (st.goalNames || []) : []; }
 
+const RECENT = 'budget.recentCats';
+function recentCats(c) { let r = []; try { r = JSON.parse(localStorage.getItem(RECENT) || '[]'); } catch (e) {} return r.filter(x => c.includes(x)).slice(0, 3); }
+function pushRecent(x) { if (!x) return; let r = []; try { r = JSON.parse(localStorage.getItem(RECENT) || '[]'); } catch (e) {} localStorage.setItem(RECENT, JSON.stringify([x, ...r.filter(v => v !== x)].slice(0, 6))); }
+function catPicker(c) {
+  const rec = recentCats(c);
+  return `<label class="l">קטגוריה</label>${rec.length ? `<div class="chips recent">${rec.map(x => `<button data-cat="${esc(x)}" class="${x === st.cat ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>` : ''}
+  <button class="pick" id="pickCat" data-pick="1"><span id="pickTxt">${esc(st.cat)}</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>`;
+}
+function setCat(x) {
+  st.cat = x;
+  document.querySelectorAll('#screen [data-cat]').forEach(b => b.classList.toggle('on', b.dataset.cat === x));
+  if ($('pickTxt')) $('pickTxt').textContent = x;
+}
+function openSheet() {
+  const c = catsFor();
+  let sh = $('sheet');
+  if (!sh) { sh = document.createElement('div'); sh.id = 'sheet'; sh.className = 'sheet'; $('app').appendChild(sh); sh.onclick = e => { const b = e.target.closest('[data-sc]'); if (b) setCat(b.dataset.sc); if (b || e.target === sh) closeSheet(); }; }
+  sh.innerHTML = `<div class="sbox" role="dialog" aria-label="בחירת קטגוריה"><div class="grab"></div><div class="stitle">בחר קטגוריה</div><div class="slist">${c.map(x => `<button data-sc="${esc(x)}" class="${x === st.cat ? 'on' : ''}"><span>${esc(x)}</span>${x === st.cat ? '<b>✓</b>' : ''}</button>`).join('')}</div></div>`;
+  sh.hidden = false; requestAnimationFrame(() => sh.classList.add('show'));
+}
+function closeSheet() { const sh = $('sheet'); if (!sh) return; sh.classList.remove('show'); setTimeout(() => { sh.hidden = true; }, 220); }
 function vAdd() {
-  const c = catsFor(); if (c.length && !c.includes(st.cat)) st.cat = c[0];
+  const c = catsFor(); if (c.length && !c.includes(st.cat)) st.cat = (st.type === 'הוצאה' && recentCats(c)[0]) || c[0];
   const [y, m, d] = todayParts();
   const E = st.edit;
   const def = E ? (E.date && !(E.t === 'exp' && E.pay === CREDIT) ? isoOf(...serialParts(E.date)) : isoOf(CFG.year, E.m + 1, 1)) : y === CFG.year ? isoOf(y, m, d) : isoOf(CFG.year, st.m + 1, 1);
   $('screen').innerHTML = `${E ? `<div class="editbar"><b>עריכת רישום</b><button id="cancelEdit">ביטול</button></div>` : `<div class="seg">${['הוצאה', 'הכנסה', 'חיסכון'].map(t => `<button data-type="${t}" class="${t === st.type ? 'on' : ''}">${t}</button>`).join('')}</div>`}
   <label class="l" for="amt">סכום</label><div class="amt"><input id="amt" inputmode="decimal" placeholder="0" autocomplete="off"><span>₪</span></div>
-  ${c.length ? `<label class="l">${st.type === 'חיסכון' ? 'מטרה' : 'קטגוריה'}</label><div class="chips">${c.map(x => `<button data-cat="${esc(x)}" class="${x === st.cat ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>` : ''}
+  ${c.length && st.type === 'הוצאה' ? catPicker(c) : c.length ? `<label class="l">מטרה</label><div class="chips">${c.map(x => `<button data-cat="${esc(x)}" class="${x === st.cat ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>` : ''}
   ${st.type === 'הוצאה' ? `<label class="l">אמצעי תשלום</label><div class="chips">${[[CASH, 'עו״ש / ביט / מזומן'], [CREDIT, 'אשראי']].map(([k, t]) => `<button data-pay="${k}" class="${k === st.pay ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}
   <div class="row2">${st.type !== 'חיסכון' ? `<div><label class="l" for="desc">תיאור</label><input class="f" id="desc" placeholder="${st.type === 'הכנסה' ? 'למשל: משכורת' : 'למשל: קפה עם נועה'}" autocomplete="off"></div>` : '<div></div>'}
   <div><label class="l" for="day">תאריך</label><input class="f" id="day" type="date" value="${def}" min="${CFG.year}-01-01" max="${CFG.year}-12-31"></div></div>
@@ -285,6 +306,7 @@ function vAdd() {
     go.disabled = true; go.textContent = 'שומר…';
     if (E) { st.edit = null; st.tab = 'month'; }
     await submit(op, E ? 'הרישום עודכן ✓' : `נוסף ${nis(a)} ל${MONTHS[mm - 1]} ✓`);
+    if (k === 'exp') pushRecent(vals.cat);
     st.pay = CASH;
     if (st.tab === 'add') { render(); }
   };
@@ -330,6 +352,7 @@ function vSave() {
   $('termT').onclick = () => { window.fx && fx.toggle(); render(); };
 }
 function render() {
+  if ($("sheet") && !$("sheet").hidden) closeSheet();
   head(); setSync();
   ({ add: vAdd, month: vMonth, bal: vBal, save: vSave })[st.tab]();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === st.tab));
@@ -350,7 +373,8 @@ $('screen').onclick = e => {
     st.edit = { ...r, m: st.m }; st.type = { exp: 'הוצאה', inc: 'הכנסה', sav: 'חיסכון' }[t]; st.cat = r.cat; st.pay = r.pay; st.tab = 'add'; render(); $('screen').scrollTop = 0; return;
   }
   if (b.dataset.type) { st.type = b.dataset.type; st.cat = ''; render(); }
-  else if (b.dataset.cat) { st.cat = b.dataset.cat; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }
+  else if (b.dataset.pick) { openSheet(); }
+  else if (b.dataset.cat) { setCat(b.dataset.cat); }
   else if (b.dataset.pay) { st.pay = b.dataset.pay; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }
   else if (b.dataset.open) { st.open = !st.open; render(); }
   else if (b.dataset.upd) {

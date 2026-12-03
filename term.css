@@ -62,3 +62,12 @@ body.term .glitch{animation:tgl .32s steps(2) 1}
 body.term .cur::after{content:"█";animation:tblink 1s steps(1) infinite}
 @keyframes tblink{50%{opacity:0}}
 @media(prefers-reduced-motion:reduce){body.term .app::after,body.term .glitch{animation:none}.tboot{transition:none}}
+body.term .pick{border-radius:0;background:transparent;border-color:var(--line);color:var(--acc);font-family:inherit}
+body.term .pick span::before{content:'> '}
+body.term .sheet.show{background:rgba(0,10,4,.75)}
+body.term .sbox{border-radius:0;background:var(--card);border-top:1px solid var(--acc);box-shadow:0 -6px 24px rgba(57,255,136,.15)}
+body.term .grab{background:var(--acc);border-radius:0;opacity:.6}
+body.term .stitle::before{content:'$ '}
+body.term .slist button{font-family:inherit;color:var(--mute)}
+body.term .slist button.on{color:var(--acc);text-shadow:0 0 8px rgba(57,255,136,.6)}
+body.term .slist button.on span::before{content:'> '}
