@@ -92,3 +92,11 @@ h3{font-size:17px;margin:16px 0 4px}
 .ent.fixed{opacity:.75}
 .editbar{display:flex;justify-content:space-between;align-items:center;background:var(--accsoft);border-radius:12px;padding:6px 6px 6px 14px;margin:4px 0 14px}
 .editbar button{border:0;background:var(--card);color:var(--ink);font:inherit;font-weight:700;border-radius:10px;min-height:40px;padding:0 14px;cursor:pointer}
+/* גלילה אנכית בלבד – לא זז לצדדים */
+html,body{overflow-x:hidden;overscroll-behavior:none;width:100%;max-width:100%}
+.app,.screen{overflow-x:hidden;max-width:100vw}
+.screen{overscroll-behavior-x:none;touch-action:pan-y;overflow-x:clip}
+.screen button,.screen input,.screen select,.screen label{touch-action:manipulation}
+input,select,textarea{max-width:100%}
+input[type=date]{width:100%;-webkit-appearance:none;appearance:none;min-height:46px}
+.screen img,.screen table{max-width:100%}
