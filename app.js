@@ -148,7 +148,7 @@ function cellsFor(t, kind, m, v) {
   const cells = t.cols.map(() => ''), put = (c, x) => { const j = col(t, c); if (j >= 0) cells[j] = x; };
   if (kind === 'exp') { put('קטגוריה', v.cat); put('תיאור', v.desc); put('תאריך', v.pay === CREDIT ? creditDate(m) : v.date); put('סכום', v.amt); }
   else if (kind === 'inc') { put('תיאור', v.desc); put('תאריך', v.date); put('סכום', v.amt); }
-  else { put('מטרה', v.cat); put('תאריך', v.date); put('סכום', v.amt); }
+  else { put('מטרה', v.cat); put('תיאור', v.desc); put('תאריך', v.date); put('סכום', v.amt); }
   return cells;
 }
 async function run(op) {
@@ -164,7 +164,7 @@ async function run(op) {
     const t = parseTable(await tblRange(name));
     const row = t.rows[op.i];
     if (!row || row.cells.map(String).join('|') !== op.sig) throw Object.assign(new Error('changed'), { status: 'השורה השתנתה באקסל, רענן ונסה שוב' });
-    return patchRow(name, op.i, t.cols.map((c, j) => op.t === 'sav' && c === 'מטרה' ? row.cells[j] : ''));
+    const r = await patchRow(name, op.i, t.cols.map((c, j) => op.t === 'sav' && c === 'מטרה' ? row.cells[j] : '')); if (op.t === 'sav') savDesc(mn, op.i, ''); return r;
   }
   if (op.k === 'upd') {
     if (op.nm !== op.m) { await run({ k: 'del', t: op.t, m: op.m, i: op.i, sig: op.sig }); return run({ k: op.t, m: op.nm, vals: op.vals }); }
@@ -172,7 +172,7 @@ async function run(op) {
     const t = parseTable(await tblRange(name));
     const row = t.rows[op.i];
     if (!row || row.cells.map(String).join('|') !== op.sig) throw Object.assign(new Error('changed'), { status: 'השורה השתנתה באקסל, רענן ונסה שוב' });
-    const r = await patchRow(name, op.i, cellsFor(t, op.t, op.m, op.vals)); stamp(mn, op.t, op.i); return r;
+    const r = await patchRow(name, op.i, cellsFor(t, op.t, op.m, op.vals)); stamp(mn, op.t, op.i); if (op.t === 'sav') savDesc(mn, op.i, op.vals.desc); return r;
   }
   const name = TBL[op.k] + mn;
   const t = parseTable(await tblRange(name));
@@ -182,9 +182,12 @@ async function run(op) {
     const jg = col(t, 'מטרה'), ja = col(t, 'סכום');
     free = t.rows.find(r => empty(r.cells[ja]) && String(r.cells[jg]) === op.vals.cat) || t.rows.find(r => r.cells.every(empty));
   } else free = t.rows.find(r => r.cells.every(empty));
-  if (free) { const r = await patchRow(name, free.i, cells); stamp(mn, op.k, free.i); return r; }
+  if (free) { const r = await patchRow(name, free.i, cells); stamp(mn, op.k, free.i); if (op.k === 'sav') savDesc(mn, free.i, op.vals.desc); return r; }
   throw Object.assign(new Error('full'), { status: 'הטבלה של ' + mn + ' מלאה. הוסף שורה בטבלה באקסל' });
 }
+// תיאור של הפקדה/משיכה נשמר רק בטלפון (אין לו עמודה באקסל)
+function savDescs() { try { return JSON.parse(localStorage.getItem('budget.savDesc') || '{}'); } catch (e) { return {}; } }
+function savDesc(mn, i, d) { const s = savDescs(), k = mn + ':' + i; if (d) s[k] = d; else delete s[k]; localStorage.setItem('budget.savDesc', JSON.stringify(s)); }
 // סדר ההוספה נשמר בטלפון, כדי שהרישום האחרון יופיע ראשון
 function stamps() { try { return JSON.parse(localStorage.getItem('budget.stamps') || '{}'); } catch (e) { return {}; } }
 function stamp(mn, t, i) { const s = stamps(); s[mn + ':' + t + ':' + i] = Date.now(); const k = Object.keys(s).sort((a, b) => s[b] - s[a]).slice(0, 300); localStorage.setItem('budget.stamps', JSON.stringify(Object.fromEntries(k.map(x => [x, s[x]])))); }
@@ -291,7 +294,7 @@ function vAdd() {
   <label class="l" for="amt">סכום</label><div class="amt"><input id="amt" inputmode="decimal" placeholder="0" autocomplete="off"><span>₪</span></div>
   ${c.length && st.type === 'הוצאה' ? catPicker(c) : c.length ? `<label class="l">מטרה</label><div class="chips">${c.map(x => `<button data-cat="${esc(x)}" class="${x === st.cat ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>` : ''}
   ${st.type === 'הוצאה' ? `<label class="l">אמצעי תשלום</label><div class="chips">${[[CASH, 'עו״ש / ביט / מזומן'], [CREDIT, 'אשראי']].map(([k, t]) => `<button data-pay="${k}" class="${k === st.pay ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}
-  <div class="row2">${st.type !== 'חיסכון' ? `<div><label class="l" for="desc">תיאור</label><input class="f" id="desc" placeholder="${st.type === 'הכנסה' ? 'למשל: משכורת' : 'למשל: קפה עם נועה'}" autocomplete="off"></div>` : '<div></div>'}
+  <div class="row2"><div><label class="l" for="desc">תיאור</label><input class="f" id="desc" placeholder="${st.type === 'הכנסה' ? 'למשל: משכורת' : st.type === 'חיסכון' ? (st.dir === 'wd' ? 'למשל: ריהוט לבית' : 'לא חובה') : 'למשל: קפה עם נועה'}" autocomplete="off"></div>
   <div><label class="l" for="day">תאריך</label><input class="f" id="day" type="date" value="${def}" min="${CFG.year}-01-01" max="${CFG.year}-12-31"></div></div>
   <button class="go" id="go" disabled></button>`;
   const amt = $('amt'), go = $('go'), day = $('day');
@@ -324,8 +327,8 @@ function vMonth() {
     const cls = x > b ? 'red' : b && x >= b * .8 ? 'warn' : '', p = b ? Math.min(100, x / b * 100) : 100;
     return `<div class="cat"><div class="h"><span>${esc(name)}</span><span class="n ${cls}">${nis(x)} / ${nis(b)}</span></div><div class="cbar"><i class="${cls === 'red' ? 'over' : cls}" style="width:${p}%"></i></div></div>`;
   }).join('');
-  const fix = rowsOf(d.fix, 'fix').map(r => ({ ...r, t: 'fix' })), SS = stamps();
-  const all = [...[...s.exp.map(r => ({ ...r, t: 'exp' })), ...s.inc.map(r => ({ ...r, t: 'inc', cat: 'הכנסה' })), ...s.sav.map(r => ({ ...r, t: 'sav', desc: r.amt < 0 ? 'משיכה' : 'הפקדה', }))]
+  const fix = rowsOf(d.fix, 'fix').map(r => ({ ...r, t: 'fix' })), SS = stamps(), SD = savDescs();
+  const all = [...[...s.exp.map(r => ({ ...r, t: 'exp' })), ...s.inc.map(r => ({ ...r, t: 'inc', cat: 'הכנסה' })), ...s.sav.map(r => { const dd = r.desc || SD[MONTHS[st.m] + ':' + r.i] || ''; return { ...r, t: 'sav', desc: (r.amt < 0 ? 'משיכה' : 'הפקדה') + (dd ? ' · ' + dd : ''), raw: dd }; })]
     .map(r => ({ ...r, ts: SS[MONTHS[st.m] + ':' + r.t + ':' + r.i] || 0 })).sort((a, b) => b.ts - a.ts || (a.t === b.t ? b.i - a.i : b.date - a.date)).slice(0, 40), ...fix.sort((a, b) => a.date - b.date)];
   const pend = queue.filter(q => q.m === st.m && q.vals).map(q => `<div class="ent"><div><div>${esc(q.vals.desc || q.vals.cat)}</div><div class="pend">ממתין לשליחה</div></div><span class="v">${nis(q.vals.amt)}</span></div>`).join('');
   const ents = all.map((r, k) => `${r.t === 'fix' && (k === 0 || all[k - 1].t !== 'fix') ? '<h3>הוצאות קבועות</h3>' : ''}<div class="ent${r.t === 'fix' ? ' fixed' : ''}"${r.t === 'fix' ? '' : ` data-edit="${r.t}:${r.i}" role="button" tabindex="0"`}><div><div>${esc(r.desc || r.cat)}</div><div class="d">${r.t === 'fix' ? 'קבועה · ' + fmtDay(r.date) : r.t === 'exp' && r.pay === CREDIT ? 'אשראי' : fmtDay(r.date)} · ${esc(r.cat)}</div></div>
@@ -376,10 +379,10 @@ $('screen').onclick = e => {
   if (!b) {
     const en = e.target.closest('[data-edit]'); if (!en) return;
     const [t, i] = en.dataset.edit.split(':'); const r = (st.lastList || []).find(x => x.t === t && x.i === +i); if (!r) return;
-    st.edit = { ...r, m: st.m }; st.type = { exp: 'הוצאה', inc: 'הכנסה', sav: 'חיסכון' }[t]; st.cat = r.cat; st.pay = r.pay; st.dir = r.amt < 0 ? 'wd' : 'dep'; st.tab = 'add'; render(); $('screen').scrollTop = 0; return;
+    st.edit = { ...r, m: st.m }; st.type = { exp: 'הוצאה', inc: 'הכנסה', sav: 'חיסכון' }[t]; st.cat = r.cat; st.pay = r.pay; st.dir = r.amt < 0 ? 'wd' : 'dep'; if (t === 'sav') st.edit.desc = r.raw || ''; st.tab = 'add'; render(); $('screen').scrollTop = 0; return;
   }
   if (b.dataset.type) { st.type = b.dataset.type; st.cat = ''; st.dir = 'dep'; render(); }
-  else if (b.dataset.dir) { st.dir = b.dataset.dir; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); vAdd.label && vAdd.label(); }
+  else if (b.dataset.dir) { st.dir = b.dataset.dir; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); vAdd.label && vAdd.label(); if ($('desc')) $('desc').placeholder = st.dir === 'wd' ? 'למשל: ריהוט לבית' : 'לא חובה'; }
   else if (b.dataset.pick) { openSheet(); }
   else if (b.dataset.cat) { setCat(b.dataset.cat); }
   else if (b.dataset.pay) { st.pay = b.dataset.pay; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }
