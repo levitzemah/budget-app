@@ -116,7 +116,7 @@ async function loadAll() {
     await flush();
     const need = [...new Set([st.m, st.m - 1, st.cur, st.cur - 1])].filter(i => i >= 0);
     const [cats, goals, bank, prev] = await Promise.all([
-      shRange('הגדרות', 'A4:C30'), tblRange('חסכונות').then(v => v.slice(1)), shRange('הגדרות', 'G3:L22'), (async () => { // גם מוודא שהשמות הקבועים קיימים בקובץ
+      shRange('הגדרות', 'A4:C30'), tblRange('חסכונות').then(v => v.slice(1)), shRange('הגדרות', 'G3:M22'), (async () => { // גם מוודא שהשמות הקבועים קיימים בקובץ
         await nameAddr('BankBalance').catch(() => 0); await nameAddr('BankDate').catch(() => 0);
         const a = await nameAddr('PrevCredit'); return shRange(a[0], a[1]);
       })().catch(() => [[0]]), ...need.map(loadMonth)
@@ -128,7 +128,7 @@ async function loadAll() {
     st.bank = num(bank[0][1]) || bank[0][1] === 0 ? { v: num(bank[0][1]), at: num(bank[1][1]) } : null;
     // חישוב הכסף הנזיל מגיליון הגדרות (G6:L22), כדי שהאפליקציה והאקסל יציגו אותו מספר
     const t = bank[17], av = bank[19] && bank[19][1];
-    st.xl = st.bank && typeof av === 'number' ? { inA: num(t[1]), sav: num(t[2]), cash: num(t[3]), card: num(t[4]), fixed: num(t[5]), av } : null;
+    st.xl = st.bank && typeof av === 'number' ? { inA: num(t[1]), sav: num(t[2]), cash: num(t[3]), card: num(t[4]) + num(t[6]), fixed: num(t[5]), av } : null;
     st.err = null;
   } catch (e) { handleErr(e); }
   st.loading = false; setSync();
@@ -231,7 +231,7 @@ function liquid() {
     for (const r of rowsOf(d.inc, 'inc')) if (r.date > U && r.date <= T) inA += r.amt;
     for (const r of rowsOf(d.sav, 'sav')) if (r.date > U && r.date <= T) outA += r.amt;
     for (const r of rowsOf(d.exp, 'exp', mi)) if (r.date > U) { if (r.pay === CREDIT) card += r.amt; else outA += r.amt; }
-    for (const r of rowsOf(d.fix, 'fix')) if (r.date > U) fixed += r.amt;
+    for (const r of rowsOf(d.fix, 'fix')) if (r.date > U) { if (r.date === creditDate(mi)) card += r.amt; else fixed += r.amt; } // קבועה ב-10 לחודש הבא = באשראי
   }
   // אשראי מהשנה הקודמת שיורד ב-10.1 (כללי P11), רק אם היתרה עודכנה לפני החיוב
   if (U < toSerial(CFG.year, 1, 10)) card += st.prevCard || 0;
@@ -345,7 +345,7 @@ function vBal() {
   else top = `<button class="avail" data-open="1" aria-expanded="${st.open}"><span class="chev">${st.open ? 'הסתר ▲' : 'פירוט ▼'}</span><div class="small">כסף נזיל</div><div class="big">${nis(L.av)}</div><div class="small">עו״ש פחות חיובים שעוד לא ירדו</div></button>
   ${st.open ? `<table class="calc"><tr><td>יתרה בעו״ש (עודכנה ב-${fmtDay(L.at)})</td><td>${nis(L.bank)}</td></tr>
   ${L.inA ? `<tr><td>הכנסות שנכנסו מאז</td><td>+${nis(L.inA)}</td></tr>` : ''}${L.outA ? `<tr><td>הוצאות מהעו״ש והפקדות מאז</td><td>−${nis(L.outA)}</td></tr>` : ''}
-  ${L.card ? `<tr><td>אשראי שעוד לא חויב</td><td>−${nis(L.card)}</td></tr>` : ''}${L.fixed ? `<tr><td>הוצאות קבועות שעוד לא ירדו</td><td>−${nis(L.fixed)}</td></tr>` : ''}
+  ${L.card ? `<tr><td>אשראי שעוד לא חויב</td><td>−${nis(L.card)}</td></tr>` : ''}${L.fixed ? `<tr><td>חיובים ישירים שעוד לא ירדו</td><td>−${nis(L.fixed)}</td></tr>` : ''}
   <tr class="tot"><td>נזיל</td><td>${nis(L.av)}</td></tr></table>${upd}` : ''}`;
   const k = s ? `<h3>מאזן ${MONTHS[st.m]}</h3><div class="kpis"><div class="kpi"><b>${nis(s.incSum)}</b><span>הכנסות</span></div><div class="kpi"><b>${nis(s.spent)}</b><span>הוצאות</span></div><div class="kpi"><b>${nis(s.savSum)}</b><span>הופקד לחיסכון</span></div><div class="kpi"><b>${nis(s.incSum - s.spent - s.savSum)}</b><span>נטו</span></div></div>` : '';
   $('screen').innerHTML = top + k;
