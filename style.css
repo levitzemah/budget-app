@@ -122,3 +122,4 @@ input[type=date]{width:100%;-webkit-appearance:none;appearance:none;min-height:4
 .calc .xpb{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;min-height:32px;color:inherit;font:inherit;-webkit-tap-highlight-color:transparent}
 .todo{background:var(--accsoft);border-radius:14px;padding:12px 14px;margin:10px 0 4px}.todo p{margin:4px 0 0;font-size:15px}#noteT{white-space:pre-wrap}
 #note .dbtn{grid-template-columns:1fr}
+.mini{border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13px;padding:6px 10px;border-radius:10px;min-height:34px;cursor:pointer}

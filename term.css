@@ -73,3 +73,4 @@ body.term .slist button.on{color:var(--acc);text-shadow:0 0 8px rgba(57,255,136,
 body.term .slist button.on span::before{content:'> '}
 body.term .calc tr.sub td:first-child::before{content:'> '}
 body.term .todo{border-radius:0;background:transparent;border:1px solid var(--acc)}
+body.term .mini{border-radius:0}
