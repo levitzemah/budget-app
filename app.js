@@ -102,11 +102,11 @@ const col = (t, name) => t.cols.indexOf(name);
 
 async function loadMonth(mi) {
   const mn = MONTHS[mi];
-  const [exp, fix, inc, sav, bud] = await Promise.all([
-    tblRange('הוצאות_' + mn), tblRange('קבועות_' + mn), tblRange('הכנסות_' + mn), tblRange('חיסכון_' + mn), shRange(mn, 'F13:H26')
+  const [exp, fix, inc, sav, bud, todo] = await Promise.all([
+    tblRange('הוצאות_' + mn), tblRange('קבועות_' + mn), tblRange('הכנסות_' + mn), tblRange('חיסכון_' + mn), shRange(mn, 'F13:H26'), shRange(mn, 'B34:B34').catch(() => [['']])
   ]);
   st.data[mi] = { exp: parseTable(exp), fix: parseTable(fix), inc: parseTable(inc), sav: parseTable(sav),
-    bud: bud.filter(r => !empty(r[0])).map(r => ({ name: String(r[0]), budget: num(r[1]), spent: num(r[2]) })) };
+    bud: bud.filter(r => !empty(r[0])).map(r => ({ name: String(r[0]), budget: num(r[1]), spent: num(r[2]) })), todo: String((todo && todo[0] && todo[0][0]) || '').trim() };
 }
 async function loadAll() {
   if (st.loading) return; st.loading = true; setSync();
@@ -133,6 +133,14 @@ async function loadAll() {
   } catch (e) { handleErr(e); }
   st.loading = false; setSync();
   if (st.tab === 'add' && $('amt') && $('amt').value) head(); else render();
+  monthNote();
+}
+// מה-11 לחודש: הודעה אחת בחודש עם מה שכתוב ב"מה עושים החודש" באקסל
+function monthNote() {
+  const [y, m, d] = todayParts(), key = y + '-' + m, t = st.data[m - 1] && st.data[m - 1].todo;
+  if (y !== CFG.year || d < 11 || !t || localStorage.getItem('budget.noteSeen') === key || !$('note').hidden) return;
+  $('noteH').textContent = 'מה עושים ב' + MONTHS[m - 1]; $('noteT').textContent = t; $('note').hidden = false;
+  $('noteOk').onclick = () => { localStorage.setItem('budget.noteSeen', key); $('note').hidden = true; };
 }
 function handleErr(e) {
   if (e.message === 'login' || e.message === 'redirect') return;
@@ -333,7 +341,7 @@ function vMonth() {
   const pend = queue.filter(q => q.m === st.m && q.vals).map(q => `<div class="ent"><div><div>${esc(q.vals.desc || q.vals.cat)}</div><div class="pend">ממתין לשליחה</div></div><span class="v">${nis(q.vals.amt)}</span></div>`).join('');
   const ents = all.map((r, k) => `${r.t === 'fix' && (k === 0 || all[k - 1].t !== 'fix') ? '<h3>הוצאות קבועות</h3>' : ''}<div class="ent${r.t === 'fix' ? ' fixed' : ''}"${r.t === 'fix' ? '' : ` data-edit="${r.t}:${r.i}" role="button" tabindex="0"`}><div><div>${esc(r.desc || r.cat)}</div><div class="d">${r.t === 'fix' ? 'קבועה · ' + fmtDay(r.date) : r.t === 'exp' && r.pay === CREDIT ? 'אשראי' : fmtDay(r.date)} · ${esc(r.cat)}</div></div>
     <div style="display:flex;align-items:center;gap:2px"><span class="v ${r.t === 'exp' || r.t === 'fix' || r.amt < 0 ? '' : 'in'}">${r.t === 'exp' || r.t === 'fix' ? '−' : r.amt < 0 ? '−' : '+'}${nis(Math.abs(r.amt))}</span>${r.t === 'fix' ? '<span class="x"></span>' : `<button class="x" data-del="${r.t}:${r.i}" aria-label="מחיקה">×</button>`}</div></div>`).join('');
-  $('screen').innerHTML = `<h3>תקציב חודשי</h3>${rows}<h3>רישומים אחרונים</h3>${pend}${ents || '<p class="small">אין רישומים בחודש הזה עדיין</p>'}<p class="small">לחיצה על רישום פותחת אותו לעריכה. הוצאות קבועות נערכות באקסל.</p>`;
+  $('screen').innerHTML = `${d.todo ? `<div class="todo"><b>מה עושים החודש</b><p>${esc(d.todo)}</p></div>` : ''}<h3>תקציב חודשי</h3>${rows}<h3>רישומים אחרונים</h3>${pend}${ents || '<p class="small">אין רישומים בחודש הזה עדיין</p>'}<p class="small">לחיצה על רישום פותחת אותו לעריכה. הוצאות קבועות נערכות באקסל.</p>`;
   st.lastList = all;
 }
 // פירוט החיובים שעוד לא ירדו, לפי מה שנטען מהאקסל
