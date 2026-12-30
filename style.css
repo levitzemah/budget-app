@@ -119,3 +119,4 @@ input[type=date]{width:100%;-webkit-appearance:none;appearance:none;min-height:4
 .calc tr.xp .xc{font-size:11px;color:var(--mute)}
 .calc tr.sub td{font-size:13px;color:var(--mute);padding:4px 0 4px 0;border-bottom:1px dashed var(--line)}
 .calc tr.sub td:first-child{padding-right:14px}
+.calc .xpb{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;min-height:32px;color:inherit;font:inherit;-webkit-tap-highlight-color:transparent}

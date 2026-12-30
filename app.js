@@ -350,7 +350,7 @@ function pendingItems() {
 }
 function vBal() {
   const s = monthStats(st.m), L = liquid(), P = pendingItems();
-  const xpRow = (k, t, v, items) => `<tr class="xp" data-xp="${k}" role="button" tabindex="0"><td>${t} <span class="xc">${st.xp === k ? '▲' : '▼'}</span></td><td>−${nis(v)}</td></tr>` + (st.xp === k ? (items.length ? items : [{ n: 'אין פירוט לחודש הזה', d: 0, a: 0 }]).map(i => `<tr class="sub"><td>${esc(i.n)}${i.d ? ' · ' + fmtDay(i.d) : ''}</td><td>${i.a ? '−' + nis(i.a) : ''}</td></tr>`).join('') : '');
+  const xpRow = (k, t, v, items) => `<tr class="xp"><td><button class="xpb" data-xp="${k}" aria-expanded="${st.xp === k}">${t} <span class="xc">${st.xp === k ? '▲' : '▼'}</span></button></td><td>−${nis(v)}</td></tr>` + (st.xp === k ? (items.length ? items : [{ n: 'אין פירוט לחודש הזה', d: 0, a: 0 }]).map(i => `<tr class="sub"><td>${esc(i.n)}${i.d ? ' · ' + fmtDay(i.d) : ''}</td><td>${i.a ? '−' + nis(i.a) : ''}</td></tr>`).join('') : '');
   const upd = `<label class="l" for="bankIn">עדכון יתרה מאפליקציית הבנק</label><div class="upd"><input class="f" id="bankIn" inputmode="decimal" placeholder="${L ? Math.round(L.bank) : 'יתרה בעו״ש'}" autocomplete="off"><button data-upd="1">עדכן</button></div>
   <p class="small">מספיק לעדכן פעם בשבוע. בין העדכונים היתרה מתעדכנת לפי מה שאתה רושם.</p>`;
   let top;
@@ -390,13 +390,13 @@ $('sync').onclick = () => loadAll();
 $('screen').onclick = e => {
   const b = e.target.closest('button');
   if (!b) {
-    const xp = e.target.closest('[data-xp]'); if (xp) { st.xp = st.xp === xp.dataset.xp ? null : xp.dataset.xp; render(); return; }
     const en = e.target.closest('[data-edit]'); if (!en) return;
     const [t, i] = en.dataset.edit.split(':'); const r = (st.lastList || []).find(x => x.t === t && x.i === +i); if (!r) return;
     st.edit = { ...r, m: st.m }; st.type = { exp: 'הוצאה', inc: 'הכנסה', sav: 'חיסכון' }[t]; st.cat = r.cat; st.pay = r.pay; st.dir = r.amt < 0 ? 'wd' : 'dep'; if (t === 'sav') st.edit.desc = r.raw || ''; st.tab = 'add'; render(); $('screen').scrollTop = 0; return;
   }
   if (b.dataset.type) { st.type = b.dataset.type; st.cat = ''; st.dir = 'dep'; render(); }
   else if (b.dataset.dir) { st.dir = b.dataset.dir; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); vAdd.label && vAdd.label(); if ($('desc')) $('desc').placeholder = st.dir === 'wd' ? 'למשל: ריהוט לבית' : 'לא חובה'; }
+  else if (b.dataset.xp) { st.xp = st.xp === b.dataset.xp ? null : b.dataset.xp; render(); }
   else if (b.dataset.pick) { openSheet(); }
   else if (b.dataset.cat) { setCat(b.dataset.cat); }
   else if (b.dataset.pay) { st.pay = b.dataset.pay; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }
