@@ -74,3 +74,4 @@ body.term .slist button.on span::before{content:'> '}
 body.term .calc tr.sub td:first-child::before{content:'> '}
 body.term .todo{border-radius:0;background:transparent;border:1px solid var(--acc)}
 body.term .mini{border-radius:0}
+body.term .splash{background:var(--bg)}body.term .splash .pct{font-family:inherit;font-weight:400}

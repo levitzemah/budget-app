@@ -123,3 +123,16 @@ input[type=date]{width:100%;-webkit-appearance:none;appearance:none;min-height:4
 .todo{background:var(--accsoft);border-radius:14px;padding:12px 14px;margin:10px 0 4px}.todo p{margin:4px 0 0;font-size:15px}#noteT{white-space:pre-wrap}
 #note .dbtn{grid-template-columns:1fr}
 .mini{border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13px;padding:6px 10px;border-radius:10px;min-height:34px;cursor:pointer}
+.splash{position:fixed;inset:0;z-index:50;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;transition:opacity .25s}
+.splash.out{opacity:0;pointer-events:none}
+.splash .glass{fill:none;stroke:var(--acc);stroke-width:4;stroke-linejoin:round}
+.splash .lid{fill:var(--acc)}
+.splash .wave{fill:var(--ok);opacity:.85;animation:splw 1.6s linear infinite}
+@keyframes splw{to{transform:translateX(80px)}}
+.splash .coin circle{fill:#f2b705;stroke:#c98f00;stroke-width:2}
+.splash .coin text{font:bold 11px Arial,sans-serif;fill:#7a5600}
+.splash .coin{animation:splc 1.4s ease-in infinite}
+@keyframes splc{0%{transform:translateY(-14px);opacity:0}25%{opacity:1}70%{transform:translateY(46px);opacity:1}100%{transform:translateY(56px);opacity:0}}
+.splash .pct{font-size:34px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;direction:ltr}
+.splash .cap{font-size:14px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){.splash .wave,.splash .coin{animation:none}}

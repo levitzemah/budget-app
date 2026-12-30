@@ -15,6 +15,32 @@
 <link rel="stylesheet" href="term.css">
 </head>
 <body>
+<div class="splash" id="splash" aria-hidden="true">
+  <svg class="jar" viewBox="0 0 120 140" width="132" height="154">
+    <defs><clipPath id="jc"><path d="M30 34h60v6c10 6 16 16 16 30v42c0 12-8 20-20 20H34c-12 0-20-8-20-20V70c0-14 6-24 16-30z"/></clipPath></defs>
+    <g clip-path="url(#jc)"><g id="splFill" transform="translate(0,132)"><path class="wave" d="M-120 6c15-8 25-8 40 0s25 8 40 0 25-8 40 0 25 8 40 0 25-8 40 0 25 8 40 0V200h-240z"/></g></g>
+    <path class="glass" d="M30 34h60v6c10 6 16 16 16 30v42c0 12-8 20-20 20H34c-12 0-20-8-20-20V70c0-14 6-24 16-30z"/>
+    <rect class="lid" x="26" y="22" width="68" height="12" rx="4"/>
+    <g class="coin"><circle cx="60" cy="8" r="9"/><text x="60" y="12" text-anchor="middle">₪</text></g>
+  </svg>
+  <div class="pct"><b id="splPct">0</b>%</div>
+  <div class="cap">טוען את התקציב…</div>
+</div>
+<script>
+// מסך טעינה: האחוזים מתקדמים לפי שלבי הטעינה האמיתיים, ולא מעכבים את הפתיחה
+(function () {
+  var p = 0, t = 12, done = false, el = document.getElementById('splash'), n = document.getElementById('splPct'), f = document.getElementById('splFill');
+  function draw() { n.textContent = Math.floor(p); f.setAttribute('transform', 'translate(0,' + (132 - p * 1.02) + ')'); }
+  function tick() {
+    if (!done && t < 92) t += 0.04; // תנועה איטית, שלא ייראה תקוע
+    p += Math.max(0.15, (t - p) * 0.12); if (p > t) p = t; draw();
+    if (done && p >= 100) { el.classList.add('out'); setTimeout(function () { el.remove(); }, 280); return; }
+    requestAnimationFrame(tick);
+  }
+  window.SPL = { set: function (x) { if (x > t) t = Math.min(x, 97); }, done: function () { if (done || !document.getElementById('splash')) return; done = true; t = 100; } };
+  requestAnimationFrame(tick);
+})();
+</script>
 <div class="app" id="app">
   <header class="top">
     <div class="month">

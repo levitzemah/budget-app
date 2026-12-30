@@ -55,12 +55,14 @@ async function token() {
     throw new Error('redirect');
   }
 }
-function showLogin(err) { $('login').hidden = false; $('loginErr').textContent = err || ''; }
+function showLogin(err) { window.SPL && SPL.done(); $('login').hidden = false; $('loginErr').textContent = err || ''; }
 
 // ---------- graph ----------
+const spl = { n: 0, of: 0 }; // התקדמות מסך הטעינה בטעינה הראשונה
 async function g(path, opt = {}) {
   const t = await token();
   const r = await fetch(GRAPH + path, { ...opt, headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' } });
+  if (spl.of && window.SPL) SPL.set(40 + 57 * Math.min(1, ++spl.n / spl.of));
   if (!r.ok) { const e = new Error('Graph ' + r.status); e.status = r.status; e.body = await r.text(); throw e; }
   return r.status === 204 ? null : r.json();
 }
@@ -116,6 +118,7 @@ async function loadAll() {
     st.addr = null;
     await flush();
     const need = [...new Set([st.m, st.m - 1, st.cur, st.cur - 1])].filter(i => i >= 0);
+    if (!st.splDone) spl.of = 7 + 6 * need.length;
     const [cats, goals, bank, prev] = await Promise.all([
       shRange('הגדרות', 'A4:C30'), tblRange('חסכונות').then(v => v.slice(1)), shRange('הגדרות', 'G3:M22'), (async () => { // גם מוודא שהשמות הקבועים קיימים בקובץ
         const [, , a] = await Promise.all([nameAddr('BankBalance').catch(() => 0), nameAddr('BankDate').catch(() => 0), nameAddr('PrevCredit')]); return shRange(a[0], a[1]);
@@ -132,6 +135,7 @@ async function loadAll() {
     st.err = null; st.applied = [];
   } catch (e) { handleErr(e); }
   st.loading = false; setSync();
+  if (!st.splDone) { st.splDone = 1; spl.of = 0; window.SPL && SPL.done(); }
   clearTimeout(st.retryT); if (queue.length && !st.again) st.retryT = setTimeout(loadAll, 20000); // ניסיון חוזר אוטומטי
   if (st.again) return loadAll();
   if (st.tab === 'add' && $('amt') && $('amt').value) head(); else render();
@@ -475,12 +479,12 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
   render();
   if (!CFG.clientId || CFG.clientId.startsWith('PASTE')) { showLogin('חסר מזהה אפליקציה בקובץ config.js'); return; }
   try {
-    await msalApp.initialize();
+    window.SPL && SPL.set(25); await msalApp.initialize();
     const res = await msalApp.handleRedirectPromise();
     if (res && res.account) msalApp.setActiveAccount(res.account);
   } catch (e) { showLogin('הכניסה נכשלה: ' + e.message); return; }
   if (!msalApp.getAllAccounts().length) { showLogin(); return; }
-  $('login').hidden = true;
+  $('login').hidden = true; window.SPL && SPL.set(40);
   loadAll();
 })();
 }
