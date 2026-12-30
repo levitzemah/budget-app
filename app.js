@@ -336,8 +336,21 @@ function vMonth() {
   $('screen').innerHTML = `<h3>תקציב חודשי</h3>${rows}<h3>רישומים אחרונים</h3>${pend}${ents || '<p class="small">אין רישומים בחודש הזה עדיין</p>'}<p class="small">לחיצה על רישום פותחת אותו לעריכה. הוצאות קבועות נערכות באקסל.</p>`;
   st.lastList = all;
 }
+// פירוט החיובים שעוד לא ירדו, לפי מה שנטען מהאקסל
+function pendingItems() {
+  if (!st.bank) return { card: [], fixed: [] };
+  const U = st.bank.at, card = [], fixed = [];
+  for (const mi of [st.cur - 1, st.cur]) {
+    const d = st.data[mi]; if (!d) continue;
+    for (const r of rowsOf(d.exp, 'exp', mi)) if (r.date > U && r.pay === CREDIT) card.push({ n: r.desc || r.cat, d: r.date, a: r.amt });
+    for (const r of rowsOf(d.fix, 'fix')) if (r.date > U) (r.date === creditDate(mi) ? card : fixed).push({ n: r.desc || r.cat, d: r.date, a: r.amt });
+  }
+  if (U < toSerial(CFG.year, 1, 10) && st.prevCard) card.unshift({ n: 'אשראי מ-' + (CFG.year - 1), d: toSerial(CFG.year, 1, 10), a: st.prevCard });
+  const by = (a, b) => a.d - b.d; return { card: card.sort(by), fixed: fixed.sort(by) };
+}
 function vBal() {
-  const s = monthStats(st.m), L = liquid();
+  const s = monthStats(st.m), L = liquid(), P = pendingItems();
+  const xpRow = (k, t, v, items) => `<tr class="xp" data-xp="${k}" role="button" tabindex="0"><td>${t} <span class="xc">${st.xp === k ? '▲' : '▼'}</span></td><td>−${nis(v)}</td></tr>` + (st.xp === k ? (items.length ? items : [{ n: 'אין פירוט לחודש הזה', d: 0, a: 0 }]).map(i => `<tr class="sub"><td>${esc(i.n)}${i.d ? ' · ' + fmtDay(i.d) : ''}</td><td>${i.a ? '−' + nis(i.a) : ''}</td></tr>`).join('') : '');
   const upd = `<label class="l" for="bankIn">עדכון יתרה מאפליקציית הבנק</label><div class="upd"><input class="f" id="bankIn" inputmode="decimal" placeholder="${L ? Math.round(L.bank) : 'יתרה בעו״ש'}" autocomplete="off"><button data-upd="1">עדכן</button></div>
   <p class="small">מספיק לעדכן פעם בשבוע. בין העדכונים היתרה מתעדכנת לפי מה שאתה רושם.</p>`;
   let top;
@@ -345,7 +358,7 @@ function vBal() {
   else top = `<button class="avail" data-open="1" aria-expanded="${st.open}"><span class="chev">${st.open ? 'הסתר ▲' : 'פירוט ▼'}</span><div class="small">כסף נזיל</div><div class="big">${nis(L.av)}</div><div class="small">עו״ש פחות חיובים שעוד לא ירדו</div></button>
   ${st.open ? `<table class="calc"><tr><td>יתרה בעו״ש (עודכנה ב-${fmtDay(L.at)})</td><td>${nis(L.bank)}</td></tr>
   ${L.inA ? `<tr><td>הכנסות שנכנסו מאז</td><td>+${nis(L.inA)}</td></tr>` : ''}${L.outA ? `<tr><td>הוצאות מהעו״ש והפקדות מאז</td><td>−${nis(L.outA)}</td></tr>` : ''}
-  ${L.card ? `<tr><td>אשראי שעוד לא חויב</td><td>−${nis(L.card)}</td></tr>` : ''}${L.fixed ? `<tr><td>חיובים ישירים שעוד לא ירדו</td><td>−${nis(L.fixed)}</td></tr>` : ''}
+  ${L.card ? xpRow('card', 'אשראי שעוד לא חויב', L.card, P.card) : ''}${L.fixed ? xpRow('fixed', 'הוצאות קבועות שעוד לא ירדו', L.fixed, P.fixed) : ''}
   <tr class="tot"><td>נזיל</td><td>${nis(L.av)}</td></tr></table>${upd}` : ''}`;
   const k = s ? `<h3>מאזן ${MONTHS[st.m]}</h3><div class="kpis"><div class="kpi"><b>${nis(s.incSum)}</b><span>הכנסות</span></div><div class="kpi"><b>${nis(s.spent)}</b><span>הוצאות</span></div><div class="kpi"><b>${nis(s.savSum)}</b><span>הופקד לחיסכון</span></div><div class="kpi"><b>${nis(s.incSum - s.spent - s.savSum)}</b><span>נטו</span></div></div>` : '';
   $('screen').innerHTML = top + k;
@@ -377,6 +390,7 @@ $('sync').onclick = () => loadAll();
 $('screen').onclick = e => {
   const b = e.target.closest('button');
   if (!b) {
+    const xp = e.target.closest('[data-xp]'); if (xp) { st.xp = st.xp === xp.dataset.xp ? null : xp.dataset.xp; render(); return; }
     const en = e.target.closest('[data-edit]'); if (!en) return;
     const [t, i] = en.dataset.edit.split(':'); const r = (st.lastList || []).find(x => x.t === t && x.i === +i); if (!r) return;
     st.edit = { ...r, m: st.m }; st.type = { exp: 'הוצאה', inc: 'הכנסה', sav: 'חיסכון' }[t]; st.cat = r.cat; st.pay = r.pay; st.dir = r.amt < 0 ? 'wd' : 'dep'; if (t === 'sav') st.edit.desc = r.raw || ''; st.tab = 'add'; render(); $('screen').scrollTop = 0; return;

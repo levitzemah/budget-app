@@ -115,3 +115,7 @@ input[type=date]{width:100%;-webkit-appearance:none;appearance:none;min-height:4
 .slist button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:50px;padding:0 18px;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:inherit;font-size:16px;text-align:right;cursor:pointer}
 .slist button.on{color:var(--acc);font-weight:700}
 @media (prefers-reduced-motion:reduce){.sbox,.sheet{transition:none}}
+.calc tr.xp{cursor:pointer}
+.calc tr.xp .xc{font-size:11px;color:var(--mute)}
+.calc tr.sub td{font-size:13px;color:var(--mute);padding:4px 0 4px 0;border-bottom:1px dashed var(--line)}
+.calc tr.sub td:first-child{padding-right:14px}
