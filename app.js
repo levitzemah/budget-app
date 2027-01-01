@@ -277,7 +277,8 @@ function liquid() {
     for (const r of rowsOf(d.inc, 'inc')) if (r.date > U && r.date <= T) inA += r.amt;
     for (const r of rowsOf(d.sav, 'sav')) if (r.date > U && r.date <= T) outA += r.amt;
     for (const r of rowsOf(d.exp, 'exp', mi)) if (r.date > U) { if (r.pay === CREDIT) card += r.amt; else outA += r.amt; }
-    for (const r of rowsOf(d.fix, 'fix')) if (r.date > U) { if (r.date === creditDate(mi)) card += r.amt; else fixed += r.amt; } // קבועה ב-10 לחודש הבא = באשראי
+    // הקבועות של חודש נספרות רק מה-10 בו (עד אז רק של החודש הקודם), כמו בגיליון הגדרות
+    if (T >= toSerial(CFG.year, mi + 1, 10)) for (const r of rowsOf(d.fix, 'fix')) if (r.date > U) { if (r.date === creditDate(mi)) card += r.amt; else fixed += r.amt; } // קבועה ב-10 לחודש הבא = באשראי
   }
   // אשראי מהשנה הקודמת שיורד ב-10.1 (כללי P11), רק אם היתרה עודכנה לפני החיוב
   if (U < toSerial(CFG.year, 1, 10)) card += st.prevCard || 0;
@@ -389,11 +390,11 @@ function vMonth() {
 // פירוט החיובים שעוד לא ירדו, לפי מה שנטען מהאקסל
 function pendingItems() {
   if (!st.bank) return { card: [], fixed: [] };
-  const U = st.bank.at, card = [], fixed = [];
+  const U = st.bank.at, T = todaySerial(), card = [], fixed = [];
   for (const mi of [st.cur - 1, st.cur]) {
     const d = st.data[mi]; if (!d) continue;
     for (const r of rowsOf(d.exp, 'exp', mi)) if (r.date > U && r.pay === CREDIT) card.push({ n: r.desc || r.cat, d: r.date, a: r.amt });
-    for (const r of rowsOf(d.fix, 'fix')) if (r.date > U) (r.date === creditDate(mi) ? card : fixed).push({ n: r.desc || r.cat, d: r.date, a: r.amt });
+    if (T >= toSerial(CFG.year, mi + 1, 10)) for (const r of rowsOf(d.fix, 'fix')) if (r.date > U) (r.date === creditDate(mi) ? card : fixed).push({ n: r.desc || r.cat, d: r.date, a: r.amt });
   }
   if (U < toSerial(CFG.year, 1, 10) && st.prevCard) card.unshift({ n: 'אשראי מ-' + (CFG.year - 1), d: toSerial(CFG.year, 1, 10), a: st.prevCard });
   const by = (a, b) => a.d - b.d; return { card: card.sort(by), fixed: fixed.sort(by) };
