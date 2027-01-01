@@ -25,6 +25,10 @@ const isoOf = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padSt
 const fmtDay = s => { if (empty(s) || !num(s)) return ''; const [, m, d] = serialParts(s); return `${d}.${m}`; };
 // אשראי נרשם בתאריך החיוב: 10 לחודש שאחרי חודש הטבלה
 const creditDate = mi => mi === 11 ? toSerial(CFG.year + 1, 1, 10) : toSerial(CFG.year, mi + 2, 10);
+// קנייה באשראי עד ה-9 בחודש יורדת בחיוב של ה-10 באותו חודש; מה-10 ואילך בחיוב של החודש הבא
+const earlyCredit = mi => toSerial(CFG.year, mi + 1, 10);
+const chargeDate = (mi, date) => date && serialParts(date)[2] < 10 ? earlyCredit(mi) : creditDate(mi);
+const isCredit = (mi, date) => date === creditDate(mi) || date === earlyCredit(mi);
 
 // ---------- state ----------
 const st = {
@@ -160,7 +164,7 @@ function handleErr(e) {
 const TBL = { exp: 'הוצאות_', inc: 'הכנסות_', sav: 'חיסכון_' };
 function cellsFor(t, kind, m, v) {
   const cells = t.cols.map(() => ''), put = (c, x) => { const j = col(t, c); if (j >= 0) cells[j] = x; };
-  if (kind === 'exp') { put('קטגוריה', v.cat); put('תיאור', v.desc); put('תאריך', v.pay === CREDIT ? creditDate(m) : v.date); put('סכום', v.amt); }
+  if (kind === 'exp') { put('קטגוריה', v.cat); put('תיאור', v.desc); put('תאריך', v.pay === CREDIT ? chargeDate(m, v.date) : v.date); put('סכום', v.amt); }
   else if (kind === 'inc') { put('תיאור', v.desc); put('תאריך', v.date); put('סכום', v.amt); }
   else { put('מטרה', v.cat); put('תיאור', v.desc); put('תאריך', v.date); put('סכום', v.amt); }
   return cells;
@@ -256,7 +260,7 @@ function rowsOf(t, kind, mi) {
   const ja = col(t, 'סכום'), jd = col(t, 'תאריך'), jc = col(t, kind === 'sav' ? 'מטרה' : 'קטגוריה'), jt = col(t, 'תיאור');
   return t.rows.filter(r => !empty(r.cells[ja]) && num(r.cells[ja]) !== 0).map(r => {
     const desc = jt >= 0 ? String(r.cells[jt] ?? '') : '', date = jd >= 0 ? num(r.cells[jd]) : 0;
-    const pay = mi !== undefined && date === creditDate(mi) ? CREDIT : CASH;
+    const pay = mi !== undefined && isCredit(mi, date) ? CREDIT : CASH;
     return { i: r.i, sig: r.cells.map(String).join('|'), amt: num(r.cells[ja]), date, cat: jc >= 0 ? String(r.cells[jc] ?? '') : '', desc, pay };
   });
 }
@@ -335,7 +339,7 @@ function vAdd() {
   const c = catsFor(); if (c.length && !c.includes(st.cat)) st.cat = (st.type === 'הוצאה' && recentCats(c)[0]) || c[0];
   const [y, m, d] = todayParts();
   const E = st.edit;
-  const def = E ? (E.date && !(E.t === 'exp' && E.pay === CREDIT) ? isoOf(...serialParts(E.date)) : isoOf(CFG.year, E.m + 1, 1)) : y === CFG.year ? isoOf(y, m, d) : isoOf(CFG.year, st.m + 1, 1);
+  const def = E ? (E.date && !(E.t === 'exp' && E.pay === CREDIT) ? isoOf(...serialParts(E.date)) : isoOf(CFG.year, E.m + 1, E.date === creditDate(E.m) ? 15 : 1)) : y === CFG.year ? isoOf(y, m, d) : isoOf(CFG.year, st.m + 1, 1);
   $('screen').innerHTML = `${E ? `<div class="editbar"><b>עריכת רישום</b><button id="cancelEdit">ביטול</button></div>` : `<div class="seg">${['הוצאה', 'הכנסה', 'חיסכון'].map(t => `<button data-type="${t}" class="${t === st.type ? 'on' : ''}">${t}</button>`).join('')}</div>`}
   ${st.type === 'חיסכון' ? `<div class="chips dir">${[['dep', 'הפקדה'], ['wd', 'משיכה']].map(([k, t]) => `<button data-dir="${k}" class="${k === (st.dir || 'dep') ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}
   <label class="l" for="amt">סכום</label><div class="amt"><input id="amt" inputmode="decimal" placeholder="0" autocomplete="off"><span>₪</span></div>
